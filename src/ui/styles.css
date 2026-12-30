@@ -60,14 +60,14 @@ body {
 
 /* ÜST KURUMSAL BAŞLIK BARI */
 .topbar {
-  height: 68px;
+  min-height: 68px;
   background-color: var(--bg-header);
   color: #ffffff;
   border-bottom: 3px solid #1d4ed8;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
+  padding: 8px 24px;
   flex-shrink: 0;
 }
 
@@ -380,13 +380,13 @@ body {
 
 .panel-grid-2 {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 20px;
 }
 
 .simulator-layout {
   display: grid;
-  grid-template-columns: 410px 1fr;
+  grid-template-columns: 410px minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
@@ -105,20 +106,9 @@ namespace DSIIhaleZekasi
             ExtractEmbeddedResource("ui/app.js", Path.Combine(appDataUiDir, "app.js"), overwrite: true);
 
             string appDataDbFile = Path.Combine(appDataDataDir, "verified_db.json");
-            bool forceUpgradeDb = true;
-            if (File.Exists(appDataDbFile))
-            {
-                try
-                {
-                    string existingJson = File.ReadAllText(appDataDbFile, Encoding.UTF8);
-                    if (existingJson.Contains("\"version\": \"2.6.0\""))
-                    {
-                        forceUpgradeDb = false;
-                    }
-                }
-                catch { }
-            }
-            ExtractEmbeddedResource("data/verified_db.json", appDataDbFile, overwrite: forceUpgradeDb);
+            // Var olan veritabanının üzerine yazılmaz: kullanıcının girdiği kayıtlar içinde olabilir.
+            // Eski sürümleri arayüz (migrateLegacyDatabase) yeni yapıya taşır.
+            ExtractEmbeddedResource("data/verified_db.json", appDataDbFile, overwrite: false);
 
             string exeDir = AppContext.BaseDirectory;
             string localUi = Path.Combine(exeDir, "ui");
@@ -132,22 +122,33 @@ namespace DSIIhaleZekasi
             }
 
             string localDb = Path.Combine(exeDir, "data", "verified_db.json");
-            if (File.Exists(localDb))
+            _dbFilePath = File.Exists(localDb) ? localDb : appDataDbFile;
+        }
+
+        // Kaydedilecek veritabanının sürümü dosyadakinden farklıysa eski dosyanın bir kopyasını saklar.
+        private static void BackupDatabaseOnVersionChange(string newBody)
+        {
+            if (!File.Exists(_dbFilePath)) return;
+
+            string oldVersion = ReadDatabaseVersion(File.ReadAllText(_dbFilePath, Encoding.UTF8));
+            if (oldVersion == ReadDatabaseVersion(newBody)) return;
+
+            string safeVersion = string.Concat(oldVersion.Where(c => char.IsLetterOrDigit(c) || c == '.'));
+            string backupPath = Path.Combine(
+                Path.GetDirectoryName(_dbFilePath)!,
+                $"verified_db.yedek-{safeVersion}-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+            File.Copy(_dbFilePath, backupPath, overwrite: false);
+        }
+
+        private static string ReadDatabaseVersion(string json)
+        {
+            try
             {
-                try
-                {
-                    string localJson = File.ReadAllText(localDb, Encoding.UTF8);
-                    if (!localJson.Contains("\"officialSourcesOnly\": true") || !localJson.Contains("\"version\": \"2.6.0\""))
-                    {
-                        ExtractEmbeddedResource("data/verified_db.json", localDb, overwrite: true);
-                    }
-                }
-                catch { }
-                _dbFilePath = localDb;
+                return JsonNode.Parse(json)?["metadata"]?["version"]?.GetValue<string>() ?? "bilinmiyor";
             }
-            else
+            catch
             {
-                _dbFilePath = appDataDbFile;
+                return "okunamadi";
             }
         }
 
@@ -330,7 +331,7 @@ namespace DSIIhaleZekasi
                     var node = JsonNode.Parse(body)?.AsObject();
                     string targetUrl = node?["url"]?.GetValue<string>() ?? "";
                     string? competitorId = node?["competitorId"]?.GetValue<string>();
-                    string resultJson = await _syncService.InspectCompanyWebsiteAsync(targetUrl, competitorId);
+                    string resultJson = await _syncService!.InspectCompanyWebsiteAsync(targetUrl, competitorId);
                     byte[] bytes = Encoding.UTF8.GetBytes(resultJson);
                     resp.ContentType = "application/json; charset=utf-8";
                     resp.ContentLength64 = bytes.Length;
@@ -378,6 +379,7 @@ namespace DSIIhaleZekasi
                             {
                                 string? dir = Path.GetDirectoryName(_dbFilePath);
                                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                                BackupDatabaseOnVersionChange(body);
                                 await File.WriteAllTextAsync(_dbFilePath, body, new UTF8Encoding(false));
 
                                 using var sha = SHA256.Create();

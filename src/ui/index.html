@@ -21,7 +21,7 @@
     <div class="topbar-controls">
       <div class="verified-pill" title="Sistem KİK (ekap.kik.gov.tr) ve DSİ (dsi.gov.tr) resmi kaynaklarını periyodik olarak tarar ve veritabanını günceller">
         <span class="verified-dot" id="topbarSyncDot"></span>
-        <span id="verifiedStatusText">Otomatik Resmi Veri Senkronizasyonu: Aktif</span>
+        <span id="verifiedStatusText">Kayıtlar yükleniyor</span>
       </div>
 
       <span class="badge badge-blue" id="chromeProviderBadge" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; font-weight:700; padding:5px 9px;" title="Tüm firma web siteleri ve resmi portallar Google Chrome üzerinden açılır">
@@ -29,7 +29,7 @@
       </span>
 
       <button class="btn btn-emerald btn-sm" id="btnTopbarSyncNow" onclick="App.triggerOfficialSyncNow()" title="KİK Kurul Kararları, EKAP Bir Bakışta İhale ve DSİ Bölge Müdürlükleri resmi kaynaklarını şimdi tara ve veritabanını güncelle">
-        ↻ Resmi Kaynakları Şimdi Tara
+        ↻ Kaynakları Şimdi Tara
       </button>
 
       <button class="btn btn-topbar btn-sm" onclick="App.openOfficialKikDecisionsPortal()" title="Kamu İhale Kurulu Resmi Uyuşmazlık Kararları Sorgulama Sayfası">
@@ -108,7 +108,7 @@
         <div class="page-header">
           <div>
             <h2>1. Genel Özet ve Geçmiş DSİ İhaleleri Tablosu</h2>
-            <p>Sistemde kayıtlı resmi DSİ ihale sonuçlarının, ortalama sınır değer indirim oranlarının ve rakip firmaların genel durumu</p>
+            <p>Kayıtlı DSİ ihaleleri, ortalama indirim oranları ve rakip firmalar</p>
           </div>
           <div style="display:flex; gap:10px;">
             <button class="btn btn-primary" onclick="App.switchTab('tab-simulator', document.querySelector('[data-tab=tab-simulator]'))">
@@ -121,37 +121,40 @@
         </div>
 
         <div class="info-guide-banner">
-          <strong>Bu Ekran Nasıl Okunur?</strong> Aşağıdaki özet kartlarda geçmiş DSİ yapım ihalelerinde oluşan ortalama <strong>Sınır Değer İndirim (Tenkisat) Oranı</strong> ve ihaleyi kazanan firmaların ortalama indirim oranı gösterilmektedir. Yeni gireceğiniz bir ihalede hangi fiyattan teklif vermeniz gerektiğini hesaplamak için sağ üstteki <strong>"Yeni İhale İçin Teklif Hesapla"</strong> butonuna tıklayınız.
+          <strong>Kaynak düzeyi:</strong> "EKAP / KİK sayfasından" kayıtlar resmî sayfada görüldü. "İkincil kaynak" kayıtlar ihale bülteni, haber sitesi veya internet aramasından alındı, resmî sayfada teyit edilmedi. Kaynağı bulunamayan tutarlar "Bilinmiyor" yazar ve hesaba girmez.
+          <label style="display:flex; align-items:center; gap:8px; margin-top:8px; cursor:pointer;">
+            <input type="checkbox" id="toggleSecondarySources" style="width:auto;" checked onchange="App.toggleSecondarySources(this.checked)">
+            İkincil kaynaklı kayıtları da göster ve hesaba kat
+          </label>
         </div>
 
         <div class="kpi-grid">
           <div class="kpi-card emerald">
-            <div class="kpi-label">Kayıtlı ve Doğrulanmış İhale</div>
+            <div class="kpi-label">Kayıtlı İhale</div>
             <div class="kpi-value" id="kpiVerifiedTenders">0</div>
-            <div class="kpi-sub" id="kpiVerifiedSub">KİK Madde 45.1.1 Kontrolü Yapılmış</div>
+            <div class="kpi-sub" id="kpiVerifiedSub"></div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Kayıtlı Rakip Firma (İstekli)</div>
             <div class="kpi-value" id="kpiCompetitorCount">0</div>
-            <div class="kpi-sub" id="kpiActiveSignalsSub">0 Kayıtlı Şantiye / Sicil Bilgisi</div>
+            <div class="kpi-sub" id="kpiActiveSignalsSub"></div>
           </div>
           <div class="kpi-card amber">
             <div class="kpi-label">Ortalama Sınır Değer İndirimi</div>
-            <div class="kpi-value" id="kpiAvgBoundaryDiscount">%0,00</div>
-            <div class="kpi-sub">Yaklaşık Maliyete Göre Ortalama Sınır Değer</div>
+            <div class="kpi-value" id="kpiAvgBoundaryDiscount">-</div>
+            <div class="kpi-sub" id="kpiAvgBoundarySub"></div>
           </div>
           <div class="kpi-card purple">
             <div class="kpi-label">Ortalama Kazanan Teklif İndirimi</div>
-            <div class="kpi-value" id="kpiAvgWinnerDiscount">%0,00</div>
-            <div class="kpi-sub" id="kpiAvgMarginAboveSD">Sınır Değerin Ortalama +%0,00 Üzeri</div>
+            <div class="kpi-value" id="kpiAvgWinnerDiscount">-</div>
+            <div class="kpi-sub" id="kpiAvgMarginAboveSD"></div>
           </div>
         </div>
 
         <div class="panel-grid-2">
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Sonuçlanmış DSİ İhaleleri ve Sınır Değer Özeti</div>
-              <span class="badge badge-verified">Resmi Tutanak Kayıtları</span>
+              <div class="card-title">DSİ İhaleleri</div>
             </div>
             <div class="table-wrap">
               <table>
@@ -160,8 +163,8 @@
                     <th>İhale Kayıt No (İKN) ve Tarih</th>
                     <th>İhale Adı ve DSİ Bölgesi</th>
                     <th>Yaklaşık Maliyet</th>
-                    <th>Resmi Sınır Değer</th>
-                    <th>İhaleyi Kazanan Firma ve İndirimi</th>
+                    <th>Sınır Değer</th>
+                    <th>Kazanan Firma ve İndirimi</th>
                   </tr>
                 </thead>
                 <tbody id="dashboardTendersBody"></tbody>
@@ -171,7 +174,7 @@
 
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Rakip Firmaların Teklif Eğilimi ve İş Yükü Özeti</div>
+              <div class="card-title">Rakip Firmalar</div>
               <span class="badge badge-blue">Firma Listesi</span>
             </div>
             <div class="table-wrap">
@@ -179,9 +182,9 @@
                 <thead>
                   <tr>
                     <th>Rakip Firma Ünvanı</th>
-                    <th>Teklif Verme Eğilimi</th>
-                    <th>Mevcut İş / Şantiye Yükü</th>
-                    <th>Ortalama İndirim Oranı</th>
+                    <th>Kayıtlı İhale</th>
+                    <th>Teklif Eğilimi</th>
+                    <th>Ortalama İndirim</th>
                   </tr>
                 </thead>
                 <tbody id="dashboardCompetitorsBody"></tbody>
@@ -211,10 +214,9 @@
         </div>
 
         <div class="info-guide-banner no-print">
-          <strong>Kullanım Rehberi (3 Adım):</strong>
-          <strong>1)</strong> Sol bölümde gireceğiniz ihalenin DSİ Bölgesini, İş Grubunu ve kendi hesapladığınız <strong>Yaklaşık Maliyet (TL)</strong> tutarını giriniz.
-          <strong>2)</strong> İhaleye katılmasını beklediğiniz rakip firmaların durumunu kontrol ediniz.
-          <strong>3)</strong> Sağ tarafta sistemin sizin için hesapladığı <strong>3 Teklif Seçeneğini</strong> ve <strong>Tahmini Sınır Değer Aralığını</strong> inceleyiniz.
+          <strong>1)</strong> İhalenin bilgilerini ve kendi hesapladığınız yaklaşık maliyeti giriniz.
+          <strong>2)</strong> Katılacağını bildiğiniz firmaları işaretleyiniz.
+          <strong>3)</strong> Tahmini sınır değer aralığını ve teklif seçeneklerini inceleyiniz.
         </div>
 
         <div class="simulator-layout">
@@ -252,8 +254,8 @@
               </div>
               <div class="form-group">
                 <label>Sınır Değer Katsayısı (N)</label>
-                <input type="number" id="simNCoeff" value="1.20" step="0.01" min="0.90" max="1.30" onchange="App.onSimParamsChanged()">
-                <span class="field-hint">DSİ Altyapı: 1,20 / Üstyapı: 1,00</span>
+                <input type="number" id="simNCoeff" value="1.00" step="0.01" min="0.90" max="1.30" onchange="App.onSimParamsChanged()">
+                <span class="field-hint">İdari şartnamede yazar. Listesi eldeki 5 DSİ ihalesinde 1,00.</span>
               </div>
             </div>
 
@@ -275,22 +277,25 @@
             <div class="form-group">
               <label>İhale Şartnamesindeki Değerlendirme Kuralı</label>
               <select id="simEvalMode" onchange="App.onSimParamsChanged()">
-                <option value="AUTO_REJECT">Sınır Değerin Altındaki Teklifler Otomatik Reddedilir (4734 Md. 38 - Standart)</option>
-                <option value="ADTA_EXPLAIN">Sınır Değer Altındaki Tekliflerden Aşırı Düşük Açıklaması (ADTA) İstenir</option>
-                <option value="FDU_SCORE">Fiyat Dışı Unsur (FDU) Puanlaması Уygulanır</option>
+                <option value="AUTO_REJECT">Sınır değerin altındaki teklifler açıklama istenmeden reddedilir</option>
+                <option value="ADTA_EXPLAIN">Sınır değerin altındaki tekliflerden açıklama istenir</option>
               </select>
             </div>
 
-            <div class="form-group" id="simFduBox" style="display:none;">
-              <label>Firmanızın Beklenen Fiyat Dışı Unsur (Teknik) Puanı (0-100)</label>
-              <input type="number" id="simOurFduScore" value="88" min="50" max="100">
+            <p id="simAdtaNote" class="field-hint" style="display:none; margin-bottom:12px;">
+              Bu ihalede açıklaması kabul edilen düşük bir teklif de kazanabilir. Bunun olasılığına dair veri olmadığı için hesap, sınır değerin altındaki teklifleri elenmiş sayar.
+            </p>
+
+            <div class="form-group">
+              <label>Beklenen Teklif Sayısı (sizinki dahil)</label>
+              <input type="number" id="simBidCount" value="20" min="3" max="100" step="1" onchange="App.runMonteCarloSimulation()">
             </div>
 
             <div class="card-header" style="margin-top:18px;">
-              <div class="card-title">Adım 2: Rakip Firmaların Katılım Durumu</div>
+              <div class="card-title">Adım 2: Katılacağını Bildiğiniz Firmalar</div>
             </div>
             <p style="font-size:12px; color:var(--text-secondary); margin-bottom:10px;">
-              İhaleye kesin katılacağını veya katılmayacağını bildiğiniz firmaları aşağıdan sabitleyebilirsiniz:
+              En az 3 teklif kaydı olan firma kendi ortalamasıyla, diğerleri genel dağılımla hesaba katılır.
             </p>
             <div id="simCompetitorToggles" style="max-height:290px; overflow-y:auto; padding-right:4px;"></div>
 
@@ -301,13 +306,15 @@
 
           <!-- SAĞ PANEL: HESAPLAMA SONUÇLARI -->
           <div>
+            <div class="info-guide-banner" id="simBasisNote"></div>
+            <div id="simResults">
             <!-- 3 TEKLİF ÖNERİ KARTI -->
             <div class="strategy-cards">
               <div class="strat-card safe-card">
-                <span class="strat-tag" style="color:#1d4ed8;">1. SEÇENEK: İHTİYATLI (GÜVENLİ) TEKLİF</span>
+                <span class="strat-tag" style="color:#1d4ed8;">TEMKİNLİ TEKLİF</span>
                 <div class="strat-price" id="resSafePrice">0 TL</div>
                 <div class="strat-kirim" style="color:#1d4ed8;" id="resSafeKirim">%0,00 İndirim (Tenkisat)</div>
-                <div class="strat-desc">Sınır değerin altında kalıp elenme riskini en aza indiren güvenli teklif tutarıdır.</div>
+                <div class="strat-desc">Sınır değerin altında kalma riski en fazla %5 olan teklifler içinde kazanma olasılığı en yüksek olan.</div>
                 <div class="strat-metrics">
                   <span>İhaleyi Kazanma Olasılığı: <strong id="resSafeWin">%0</strong></span>
                   <span>Sınır Değer Altında Kalma Riski: <strong style="color:#15803d;" id="resSafeRisk">%0</strong></span>
@@ -315,10 +322,10 @@
               </div>
 
               <div class="strat-card optimal">
-                <span class="strat-tag" style="color:#15803d;">2. SEÇENEK: ÖNERİLEN İDEAL TEKLİF (TAVSİYE EDİLEN)</span>
+                <span class="strat-tag" style="color:#15803d;">KAZANMA OLASILIĞI EN YÜKSEK TEKLİF</span>
                 <div class="strat-price" id="resOptPrice">0 TL</div>
                 <div class="strat-kirim" style="color:#15803d;" id="resOptKirim">%0,00 İndirim (Tenkisat)</div>
-                <div class="strat-desc">Sınır değerin üzerinde kalarak rakipler arasında 1. olma ihtimalinin en yüksek olduğu tutardır.</div>
+                <div class="strat-desc">Sınır değerin üzerinde kalıp en düşük teklif olma olasılığının en yüksek olduğu tutar.</div>
                 <div class="strat-metrics">
                   <span>İhaleyi Kazanma Olasılığı: <strong style="color:#15803d;" id="resOptWin">%0</strong></span>
                   <span>Sınır Değer Altında Kalma Riski: <strong style="color:#b45309;" id="resOptRisk">%0</strong></span>
@@ -326,10 +333,10 @@
               </div>
 
               <div class="strat-card agg-card">
-                <span class="strat-tag" style="color:#b45309;">3. SEÇENEK: SINIR DEĞERE YAKIN (RİSKLİ) TEKLİF</span>
+                <span class="strat-tag" style="color:#b45309;">RİSKLİ TEKLİF</span>
                 <div class="strat-price" id="resAggPrice">0 TL</div>
                 <div class="strat-kirim" style="color:#b45309;" id="resAggKirim">%0,00 İndirim (Tenkisat)</div>
-                <div class="strat-desc">Çok düşük fiyat veren rakipleri geçmek için sınır değere çok yakın verilen yüksek riskli tekliftir.</div>
+                <div class="strat-desc">En yüksek olasılıklı noktadan 2 puan daha fazla indirim.</div>
                 <div class="strat-metrics">
                   <span>İhaleyi Kazanma Olasılığı: <strong id="resAggWin">%0</strong></span>
                   <span>Sınır Değer Altında Kalma Riski: <strong style="color:#b91c1c;" id="resAggRisk">%0</strong></span>
@@ -344,7 +351,7 @@
                 <span class="badge badge-blue" id="resSdBadge">Beklenen Ortalama Sınır Değer İndirimi: %0,00</span>
               </div>
               <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:12px;">
-                Rakiplerin geçmiş teklif alışkanlıkları ve yaklaşık maliyet sapma payı dikkate alındığında, bu ihalede <strong>Sınır Değerin (SD)</strong> oluşması beklenen fiyat aralığı aşağıdadır:
+                Hesaplanan sınır değerlerin %70'i aşağıdaki iki uç arasında kaldı.
               </p>
               <div class="form-row-3" style="text-align:center;">
                 <div style="background:#fef2f2; padding:14px; border-radius:6px; border:1px solid #fecaca;">
@@ -357,7 +364,7 @@
                   <div style="font-size:12px; color:#1e40af; font-weight:800;">BEKLENEN ORTALAMA SINIR DEĞER</div>
                   <div style="font-size:21px; font-weight:800; color:#0f2942; margin-top:4px;" id="resSdMean">0 TL</div>
                   <div style="font-size:12.5px; color:#1d4ed8; font-weight:700;" id="resSdMeanKirim">%0,00 İndirim</div>
-                  <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">(En güçlü olasılık noktası)</div>
+                  <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;"></div>
                 </div>
                 <div style="background:#f0fdf4; padding:14px; border-radius:6px; border:1px solid #bbf7d0;">
                   <div style="font-size:12px; color:#166534; font-weight:700;">En Yüksek Muhtemel Sınır Değer</div>
@@ -382,27 +389,26 @@
               </div>
             </div>
 
-            <!-- RAKİP BAZLI TAHMİN TABLOSU -->
+            <!-- İŞARETLENEN FİRMALAR -->
             <div class="card">
               <div class="card-header">
-                <div class="card-title">Rakip Firmaların Bu İhaledeki Tahmini Teklif Tutarları</div>
-                <span class="badge badge-blue">Rakip Analiz Tablosu</span>
+                <div class="card-title">İşaretlediğiniz Firmaların Tahmini Teklifleri</div>
               </div>
               <div class="table-wrap">
                 <table>
                   <thead>
                     <tr>
                       <th>Rakip Firma Ünvanı</th>
-                      <th>Teklif Verme Eğilimi</th>
-                      <th>İhaleye Katılma İhtimali</th>
-                      <th>Tahmini İndirim (Tenkisat)</th>
-                      <th>Tahmini Teklif Tutarı Aralığı (TL)</th>
-                      <th>Rakibin Kazanma İhtimali</th>
+                      <th>Tahminin Dayanağı</th>
+                      <th>Tahmini İndirim</th>
+                      <th>Tahmini Teklif Aralığı</th>
+                      <th>Kazanma Olasılığı</th>
                     </tr>
                   </thead>
                   <tbody id="simCompetitorResultsBody"></tbody>
                 </table>
               </div>
+            </div>
             </div>
           </div>
         </div>
@@ -414,8 +420,8 @@
       <section id="tab-competitors" class="tab-pane">
         <div class="page-header">
           <div>
-            <h2>3. Birleşik Rakip Firma Kayıtları, DSİ Keşifleri ve Web Sorgulama Merkezi</h2>
-            <p>KİK / EKAP kararları, DSİ Bölge Müdürlükleri (bolge01..26.dsi.gov.tr) ve firma web sitelerinden doğrulanan tüm rakipleri tek ekranda inceleyin veya yüklenici web sitesi linkinden firma profili sorgulayın</p>
+            <h2>3. Rakip Firma Kayıtları</h2>
+            <p>Kayıtlı firmaları inceleyin, yeni firma ekleyin veya bir firmanın internet sitesindeki bilgileri sorgulayın</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn btn-emerald" onclick="App.triggerOfficialSyncNow()">
@@ -427,30 +433,26 @@
           </div>
         </div>
 
-        <div class="info-guide-banner">
-          <strong>Birleşik Resmi Rakip Dizini:</strong> KİK Uyuşmazlık Kararları, EKAP İhale Sonuçları ve DSİ 1–26. Bölge Müdürlüklerinin kendi portallarından çekilip internette doğrulanan tüm yüklenici firmalar tek bir merkezde toplanmıştır. Tüm kurumsal web sitesi, DSİ ve EKAP bağlantıları Google Chrome ile doğrudan açılır.
-        </div>
-
         <div class="kpi-grid" style="margin-bottom:16px;">
           <div class="kpi-card navy">
-            <div class="kpi-label">Toplam Doğrulanmış Rakip</div>
+            <div class="kpi-label">Kayıtlı Firma</div>
             <div class="kpi-value" id="compKpiTotal">-</div>
-            <div class="kpi-sub">Tüm resmi kaynaklar birleşik</div>
+            <div class="kpi-sub">Bütün kaynaklar</div>
           </div>
           <div class="kpi-card blue">
-            <div class="kpi-label">KİK / EKAP Karar Kayıtlı</div>
+            <div class="kpi-label">EKAP / KİK Sayfasında Görülen</div>
             <div class="kpi-value" id="compKpiKik">-</div>
-            <div class="kpi-sub">Kurul kararı ve sonuç ilanı</div>
+            <div class="kpi-sub">Kurul kararı veya sonuç ilanı</div>
           </div>
           <div class="kpi-card emerald">
-            <div class="kpi-label">DSİ Web Portalı Keşfi</div>
+            <div class="kpi-label">DSİ Sayfasından Bulunan</div>
             <div class="kpi-value" id="compKpiDsi">-</div>
-            <div class="kpi-sub">Bölge ihale + internet doğrulamalı</div>
+            <div class="kpi-sub">Resmî sayfada teyit edilmedi</div>
           </div>
           <div class="kpi-card amber">
-            <div class="kpi-label">Doğrulanmış Kurumsal Web Sitesi</div>
+            <div class="kpi-label">İnternet Sitesi Kayıtlı</div>
             <div class="kpi-value" id="compKpiWebsites">-</div>
-            <div class="kpi-sub">Canlı HTTP 200 kontrollü</div>
+            <div class="kpi-sub">Firma adresi kayıtlı</div>
           </div>
         </div>
 
@@ -474,7 +476,7 @@
         <!-- YENİ RAKİP EKLEME FORMU -->
         <div class="card" id="newCompetitorBox" style="display:none; border:2px solid var(--corp-blue);">
           <div class="card-header">
-            <div class="card-title">Yeni Rakip Müteahhit Firma Kayıt Formu (Sadece Resmi Kaynaklı)</div>
+            <div class="card-title">Yeni Rakip Firma</div>
           </div>
           <div class="form-row-3">
             <div class="form-group">
@@ -486,35 +488,27 @@
               <input type="text" id="newCompShort" placeholder="Örn: BRJ İnşaat A.Ş.">
             </div>
             <div class="form-group">
-              <label>Vergi Numarası / MERSİS No *</label>
+              <label>Vergi Numarası / MERSİS No</label>
               <input type="text" id="newCompTax" placeholder="Örn: 1450293812">
             </div>
           </div>
-          <div class="form-row-3">
+          <div class="form-row-2">
             <div class="form-group">
               <label>Merkez İl</label>
               <input type="text" id="newCompCity" placeholder="Örn: Ankara">
             </div>
             <div class="form-group">
-              <label>Mevcut Şantiye / İş Doluluk Oranı (%)</label>
-              <input type="number" id="newCompSat" value="50" min="0" max="100">
-            </div>
-            <div class="form-group">
-              <label>Tahmini Maksimum İhale Kapasitesi (TL)</label>
-              <input type="number" id="newCompCap" value="1000000000" step="50000000">
+              <label>Çalıştığı İş Grupları (A/I, A/III, A/IV)</label>
+              <input type="text" id="newCompGroups" placeholder="Örn: A/I, A/III">
             </div>
           </div>
-          <div class="form-row-3">
+          <div class="form-row-2">
             <div class="form-group">
-              <label>Çalıştığı İş Grupları (A/I, A/III, A/IV)</label>
-              <input type="text" id="newCompGroups" value="A/I, A/III">
-            </div>
-            <div class="form-group">
-              <label>Resmi Veri Kaynağı Kurumu *</label>
+              <label>Kaynak Türü *</label>
               <select id="newCompSourceType"></select>
             </div>
             <div class="form-group">
-              <label>Resmi Belge / İKN / KİK Karar No *</label>
+              <label>Belge / İKN / KİK Karar No *</label>
               <input type="text" id="newCompSource" placeholder="Örn: KİK Karar No: 2024/UY.II-553 veya İKN: 2023/1241906">
             </div>
           </div>
@@ -526,14 +520,10 @@
                 <button type="button" class="btn btn-secondary btn-sm" onclick="App.inspectCompetitorWebsite('newCompWebsite', null, true)" title="Web sitesini tarayıp ünvan ve şehir alanlarını doldurur">🔍 Webden Doldur</button>
               </div>
             </div>
-            <div class="form-group">
-              <label>Web Sayfası Doğrulama Notu</label>
-              <input type="text" value="Tüm harici bağlantılar Google Chrome üzerinden açılır" disabled style="background:#f8fafc; color:var(--text-muted);">
-            </div>
           </div>
           <div style="display:flex; gap:10px; justify-content:flex-end;">
             <button class="btn btn-secondary" onclick="App.toggleNewCompetitorBox()">Vazgeç</button>
-            <button class="btn btn-emerald" onclick="App.saveNewCompetitor()">Resmi Kaynaklı Firma Olarak Kaydet</button>
+            <button class="btn btn-emerald" onclick="App.saveNewCompetitor()">Firmayı Kaydet</button>
           </div>
         </div>
 
@@ -557,15 +547,14 @@
                 </select>
                 <select id="competitorOriginFilter" style="width:175px; padding:5px 8px; font-size:12px;" onchange="App.onCompetitorFilterOrSortChanged()">
                   <option value="ALL">Tüm Kaynaklar</option>
-                  <option value="KIK_EKAP">KİK / EKAP Kaynaklı</option>
+                  <option value="KIK_EKAP">EKAP / KİK Sayfasında Görülen</option>
                   <option value="DSI_WEB">DSİ Web Keşfi</option>
                   <option value="HAS_WEBSITE">Web Sitesi Mevcut</option>
                 </select>
                 <select id="competitorSortSelect" style="width:175px; padding:5px 8px; font-size:12px;" onchange="App.onCompetitorFilterOrSortChanged()">
                   <option value="TENDERS_DESC">İhale Sayısına Göre</option>
                   <option value="NAME_ASC">Alfabetik (A → Z)</option>
-                  <option value="DISCOUNT_DESC">Beklenen İndirime Göre</option>
-                  <option value="CAPACITY_DESC">İş Bitirme Kapasitesine Göre</option>
+                  <option value="DISCOUNT_DESC">Ortalama İndirime Göre</option>
                 </select>
               </div>
             </div>
@@ -586,7 +575,7 @@
         <div class="page-header">
           <div>
             <h2>4. DSİ Bölge Müdürlüklerine Göre Rakip ve Rekabet Analizi</h2>
-            <p>Rakip müteahhit firmaların iş yaptıkları DSİ Bölge Müdürlüklerine göre ayrıştırılması, bölgesel sınır değer ortalamaları ve bölgeye özel teklif stratejisi</p>
+            <p>Rakip müteahhit firmaların iş yaptıkları DSİ Bölge Müdürlüklerine göre ayrıştırılması, bölgelerdeki ortalama indirimler ve sınır değerler</p>
           </div>
           <div style="display:flex; gap:10px;">
             <button class="btn btn-primary" onclick="App.openSimulatorForSelectedRegion()">
@@ -596,28 +585,28 @@
         </div>
 
         <div class="info-guide-banner">
-          <strong>Bölge ve Şube Bazlı Rekabet Analizi:</strong> DSİ yapım ihalelerinde müteahhitlerin teklif davranışları (tenkisat oranları), şantiyelerinin bulunduğu <strong>DSİ Bölge Müdürlüğü</strong> ve ihaleyi yürüten <strong>DSİ Şube Müdürlüğü'ne</strong> göre önemli farklılık gösterir. Aşağıda resmi KİK, EKAP ve DSİ kayıtlarına göre rakiplerin hangi bölge ve şubelerde iş yaptığı, ortalama sınır değer indirimleri ve şube bazlı teklif tavsiyeleri yer almaktadır.
+          Ortalamalar yalnızca ilgili tutarları bilinen ihalelerden alınır; yanında kaç ihaleye dayandığı yazar. Sınır değer aralığı en az 3 ihale varsa gösterilir.
         </div>
 
         <!-- BÖLGESEL ÖZET KARTLARI (4 KPI) -->
         <div class="kpi-grid">
           <div class="kpi-card">
-            <div class="kpi-label">Resmi Kayıtlı Faal DSİ Bölgesi</div>
+            <div class="kpi-label">Kaydı Olan DSİ Bölgesi</div>
             <div class="kpi-value" id="regKpiActiveCount">0</div>
-            <div class="kpi-sub" id="regKpiActiveSub">KİK / EKAP İhale ve Rakip Kaydı Bulunan Bölgeler</div>
+            <div class="kpi-sub" id="regKpiActiveSub"></div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">En Yüksek İndirim Yapılan Bölge</div>
             <div class="kpi-value" id="regKpiHighDisc" style="font-size:18px; color:#b91c1c;">-</div>
-            <div class="kpi-sub" id="regKpiHighDiscSub">En sert fiyat rekabetinin yaşandığı bölge</div>
+            <div class="kpi-sub" id="regKpiHighDiscSub"></div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">En Düşük İndirim Yapılan Bölge</div>
             <div class="kpi-value" id="regKpiLowDisc" style="font-size:18px; color:#15803d;">-</div>
-            <div class="kpi-sub" id="regKpiLowDiscSub">Sınır değerin daha yüksek oluştuğu bölge</div>
+            <div class="kpi-sub" id="regKpiLowDiscSub"></div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Çok Bölgeli (Ulusal) Rakip Sayısı</div>
+            <div class="kpi-label">Birden Fazla Bölgede Kaydı Olan Firma</div>
             <div class="kpi-value" id="regKpiMultiComp">0</div>
             <div class="kpi-sub" id="regKpiMultiCompSub">Birden fazla DSİ bölgesinde iş yapan firmalar</div>
           </div>
@@ -641,7 +630,7 @@
           <!-- HIZLI BÖLGE BUTONLARI -->
           <div id="regionalQuickButtons" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px;"></div>
 
-          <!-- SEÇİLİ BÖLGE STRATEJİK ÖZET VE TAVSİYE KUTUSU -->
+          <!-- SEÇİLİ BÖLGE ÖZETİ -->
           <div id="regionalStrategicAdviceBox" style="background:#eff6ff; border:2px solid #2563eb; border-radius:6px; padding:16px; margin-bottom:16px;"></div>
 
           <!-- SEÇİLİ BÖLGE ALTINDAKİ DSİ ŞUBE MÜDÜRLÜKLERİ KIRILIMI -->
@@ -658,10 +647,10 @@
                   <tr>
                     <th>DSİ Şube Müdürlüğü</th>
                     <th>İl / Merkez</th>
-                    <th>Resmi İhale</th>
-                    <th>Rakip / Hakim Firma</th>
+                    <th>İhale</th>
+                    <th>Kaydı Olan Firmalar</th>
                     <th>Ort. Sınır Değer İndirimi (%)</th>
-                    <th>Önerilen Teklif İndirim Bandı</th>
+                    <th>Ort. Kazanan İndirimi</th>
                     <th>İşlem</th>
                   </tr>
                 </thead>
@@ -696,16 +685,16 @@
             <!-- SAĞ: SEÇİLİ BÖLGEDEKİ RESMİ İHALELER -->
             <div>
               <div style="font-size:14px; font-weight:800; color:var(--corp-navy); margin-bottom:10px;" id="regionalTenderTableTitle">
-                Seçili Bölgedeki Resmi KİK / EKAP İhaleleri
+                Seçili Bölgedeki Kayıtlı İhaleler
               </div>
               <div class="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Resmi İKN ve Tarih</th>
+                      <th>İKN ve Tarih</th>
                       <th>İhale Adı ve İş Grubu</th>
                       <th>Yaklaşık Maliyet</th>
-                      <th>Resmi Sınır Değer</th>
+                      <th>Sınır Değer</th>
                       <th>Kazanan Firma</th>
                     </tr>
                   </thead>
@@ -722,10 +711,9 @@
             <div>
               <div class="card-title">Tüm DSİ Bölge Müdürlükleri Karşılaştırmalı Rakip ve Rekabet Tablosu</div>
               <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">
-                Hangi DSİ Bölge Müdürlüğü'nde hangi rakip firmaların iş yaptığı, bölgesel sınır değer ortalamaları ve önerilen hedef indirim aralıkları
+                Hangi DSİ Bölge Müdürlüğü'nde hangi rakip firmaların iş yaptığı, ortalama indirimler ve sınır değerler
               </div>
             </div>
-            <span class="badge badge-verified">Bölgesel Rekabet Özeti</span>
           </div>
           <div class="table-wrap">
             <table>
@@ -733,11 +721,10 @@
                 <tr>
                   <th>DSİ Bölge Müdürlüğü</th>
                   <th>Bölgede İş Yapan / Teklif Veren Rakip Firmalar</th>
-                  <th>Resmi İhale Sayısı ve Hacmi</th>
-                  <th>Ort. Resmi Sınır Değer İndirimi</th>
-                  <th>Ort. Kazanan Teklif İndirimi</th>
-                  <th>Önerilen Hedef İndirim Bandı</th>
-                  <th>Bölgesel Rekabet Derecesi</th>
+                  <th>İhale Sayısı ve Hacmi</th>
+                  <th>Ort. Sınır Değer İndirimi</th>
+                  <th>Ort. Kazanan İndirimi</th>
+                  <th>Görülen Sınır Değer İndirimi Aralığı</th>
                   <th>İncele</th>
                 </tr>
               </thead>
@@ -753,13 +740,13 @@
       <section id="tab-datacenter" class="tab-pane">
         <div class="page-header">
           <div>
-            <h2>5. Resmi İhale Tutanağı ve Veri Giriş Merkezi</h2>
+            <h2>5. İhale Kaydı Ekleme</h2>
             <p>Geçmiş DSİ ihalelerine ait Yaklaşık Maliyet, Sınır Değer ve Rakip Teklif bilgilerini sisteme ekleyin</p>
           </div>
         </div>
 
         <div class="info-guide-banner">
-          <strong>Doğrulanmış Veri Güvencesi:</strong> Sisteme girdiğiniz her ihale kaydı, kaydedilmeden önce <strong>Kamu İhale Genel Tebliği Madde 45.1.1</strong> formülüyle otomatik olarak kontrol edilir. İsterseniz doğrudan form üzerinden, isterseniz EKAP sonuç ilanı metnini yapıştırarak veya Excel (CSV) dosyasıyla toplu olarak veri ekleyebilirsiniz.
+          Girdiğiniz bilgiler olduğu gibi kaydedilir. Bilmediğiniz tutarı boş bırakınız; program yerine tahmin yazmaz. Sınır değer yalnızca tekliflerin tamamını girdiğinizi işaretlerseniz hesaplanır.
         </div>
 
         <div class="subtabs">
@@ -777,8 +764,7 @@
         <!-- ALT SEKME 1: MANUEL TUTANAK GİRİŞİ -->
         <div id="sub-manual" class="card">
           <div class="card-header">
-            <div class="card-title">Resmi İhale Komisyon Tutanağı / Sonuç İlanı Kayıt Formu</div>
-            <span class="badge badge-verified">Otomatik KİK 45.1.1 Matematik Kontrolü</span>
+            <div class="card-title">İhale Kayıt Formu</div>
           </div>
 
           <div class="form-row-3">
@@ -788,17 +774,17 @@
             </div>
             <div class="form-group">
               <label>İhale Tarihi *</label>
-              <input type="date" id="tFormDate" value="2025-04-07">
+              <input type="date" id="tFormDate">
             </div>
             <div class="form-group">
-              <label>Resmi Veri Kaynağı Kurumu *</label>
+              <label>Kaynak Türü *</label>
               <select id="tFormSourceType"></select>
             </div>
           </div>
 
           <div class="form-row-3">
             <div class="form-group">
-              <label>Resmi Belge / KİK Kurul Karar No *</label>
+              <label>Belge / KİK Karar No / Haber *</label>
               <input type="text" id="tFormSource" placeholder="Örn: KİK Karar No: 2024/UY.II-553 (kik.gov.tr)">
             </div>
             <div class="form-group">
@@ -816,16 +802,17 @@
 
           <div class="form-row-3">
             <div class="form-group">
-              <label>Açıklanan Yaklaşık Maliyet (TL) *</label>
-              <input type="number" id="tFormYM" value="200000000" step="100000" oninput="App.previewManualTenderMath()">
+              <label>Açıklanan Yaklaşık Maliyet (TL)</label>
+              <input type="number" id="tFormYM" step="0.01" oninput="App.previewManualTenderMath()">
+            </div>
+            <div class="form-group">
+              <label>Açıklanan Sınır Değer (TL)</label>
+              <input type="number" id="tFormReportedSD" step="0.01" oninput="App.previewManualTenderMath()">
             </div>
             <div class="form-group">
               <label>Sınır Değer Katsayısı (N)</label>
-              <input type="number" id="tFormN" value="1.20" step="0.01" oninput="App.previewManualTenderMath()">
-            </div>
-            <div class="form-group">
-              <label>KİK Formülüne Göre Hesaplanan Sınır Değer (TL)</label>
-              <input type="text" id="tFormCalculatedSD" readonly style="background:#f0fdf4; color:#15803d; font-weight:700;">
+              <input type="number" id="tFormN" value="1.00" step="0.01" oninput="App.previewManualTenderMath()">
+              <span class="field-hint">İdari şartnamede yazar</span>
             </div>
           </div>
 
@@ -836,12 +823,27 @@
 
           <div id="tFormBidsContainer" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
 
+          <label style="display:flex; align-items:center; gap:8px; margin-bottom:12px; cursor:pointer;">
+            <input type="checkbox" id="tFormListComplete" style="width:auto;" onchange="App.previewManualTenderMath()">
+            İhaleye verilen tekliflerin tamamını girdim
+          </label>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>İhaleyi Kazanan Firma</label>
+              <select id="tFormWinner"><option value="">Bilinmiyor</option></select>
+            </div>
+            <div class="form-group">
+              <label>Tekliflerden Hesaplanan Sınır Değer</label>
+              <input type="text" id="tFormCalculatedSD" readonly>
+            </div>
+          </div>
+
           <div id="tFormMathAuditBox" style="padding:12px 16px; border-radius:6px; background:#f0fdf4; border:1px solid #86efac; margin-bottom:14px; font-size:13px; color:#14532d;">
-            Teklif tutarlarını girdiğinizde KİK Madde 45.1.1 sınır değer kontrolü burada otomatik olarak gösterilecektir.
+            
           </div>
 
           <button class="btn btn-emerald" onclick="App.saveManualTender()">
-            İhale Kaydını Doğrula ve Veritabanına Kaydet
+            İhaleyi Kaydet
           </button>
         </div>
 
@@ -858,14 +860,12 @@
             EKAP sayfasından kopyaladığınız <strong>İhale Sonuç İlanı</strong> veya <strong>Komisyon Tutanağı</strong> metnini aşağıdaki kutuya yapıştırınız. Sistem metin içerisindeki İhale Kayıt Numarasını (İKN), Yaklaşık Maliyeti ve Firma Tekliflerini otomatik olarak okuyup kayıt formuna aktaracaktır.
           </p>
           <div class="form-group">
-            <textarea id="smartParserInput" rows="9" placeholder="Örnek Resmi KİK/EKAP Metin Formatı:
-İhale Kayıt No: 2023/1241906
-İhalenin Adı: Kırklareli-Kofçaz Kula 2 Göleti ve İletim Hattı İnşaatı
-Yaklaşık Maliyet: 571.315.757,00 TL
-Sınır Değer Katsayısı N: 1,20
-1. Ilgazlar İnşaat Tic. ve San. A.Ş. & SMH Grup İnşaat İş Ortaklığı : 394.693.577 TL
-2. Erkilet İnşaat San. ve Tic. A.Ş. & Baran Yapı İnşaat İş Ortaklığı : 414.319.878,75 TL
-3. Mete Altyapı İnşaat A.Ş. : 428.500.000 TL"></textarea>
+            <textarea id="smartParserInput" rows="9" placeholder="İhale Kayıt No: ...
+İhalenin Adı: ...
+Yaklaşık Maliyet: ... TL
+Sınır Değer: ... TL
+1. Firma adı : teklif tutarı TL
+2. Firma adı : teklif tutarı TL"></textarea>
           </div>
           <button class="btn btn-primary" onclick="App.runSmartParser()">
             Metni Oku ve İhale Kayıt Formuna Aktar
@@ -897,7 +897,7 @@ Sınır Değer Katsayısı N: 1,20
         <!-- KAYITLI TÜM DOĞRULANMIŞ İHALELER LİSTESİ -->
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Sistemde Kayıtlı Tüm Doğrulanmış İhaleler</div>
+            <div class="card-title">Kayıtlı Bütün İhaleler</div>
           </div>
           <div class="table-wrap">
             <table>
@@ -908,9 +908,9 @@ Sınır Değer Katsayısı N: 1,20
                   <th>İhale Adı ve DSİ Bölgesi</th>
                   <th>İş Grubu</th>
                   <th>Yaklaşık Maliyet (YM)</th>
-                  <th>Resmi Sınır Değer (SD)</th>
-                  <th>Mevzuat Uygunluk Kontrolü</th>
-                  <th>Belge Kaynağı ve İşlem</th>
+                  <th>Sınır Değer (SD)</th>
+                  <th>Formülle Karşılaştırma</th>
+                  <th>Kaynak ve İşlem</th>
                 </tr>
               </thead>
               <tbody id="datacenterTendersBody"></tbody>
@@ -925,8 +925,8 @@ Sınır Değer Katsayısı N: 1,20
       <section id="tab-officialsync" class="tab-pane">
         <div class="page-header">
           <div>
-            <h2>6. Periyodik Resmi Veri Toplama ve Otomatik Veritabanı Güncelleme Sistemi</h2>
-            <p>KİK Resmi Kurul Kararları (ekap.kik.gov.tr), EKAP Bir Bakışta İhale Sonuçları ve DSİ Bölge Müdürlükleri (dsi.gov.tr) resmi kaynaklarından düzenli aralıklarla yeni ihale ve rakip verisi toplama merkezi</p>
+            <h2>6. Otomatik Kaynak Taraması</h2>
+            <p>KİK Resmi Kurul Kararları (ekap.kik.gov.tr), EKAP Bir Bakışta İhale Sonuçları ve DSİ Bölge Müdürlükleri (dsi.gov.tr) sayfaları düzenli aralıklarla taranır. İnternet aramasında bulunan ihaleler "İnceleme bekliyor" olarak eklenir ve hesaplara girmez.</p>
           </div>
           <div style="display:flex; gap:10px;">
             <button class="btn btn-emerald" id="btnSyncRunMain" onclick="App.triggerOfficialSyncNow()">
@@ -936,7 +936,7 @@ Sınır Değer Katsayısı N: 1,20
         </div>
 
         <div class="info-guide-banner">
-          <strong>Otomatik Resmi Veri Toplama Mimarisi:</strong> Bu modül, arka planda çalışan yerleşik zamanlayıcı servisi (<code>OfficialDataSyncService</code>) aracılığıyla belirlediğiniz periyotlarla <strong>1) EKAP Vatandaş Kurul Kararları (<code>ekap.kik.gov.tr/EKAP/Vatandas/KurulKararGoster.aspx</code>)</strong>, <strong>2) EKAP Bir Bakışta İhale Resmi Sonuç Sayfaları (<code>ekap.kik.gov.tr/EKAP/Ortak/BirBakistaIhale.aspx</code>)</strong>, <strong>3) DSİ Genel Müdürlüğü ve 26 Bölge Müdürlüğü Resmi Web Siteleri (<code>dsi.gov.tr</code> / <code>bolge01..26.dsi.gov.tr</code>)</strong> ve <strong>4) Kamu İhale İndeks Beslemelerini</strong> HTTPS üzerinden tarar. Tespit edilen yeni DSİ yapım ihaleleri, yaklaşık maliyetler, sınır değerler ve katılımcı müteahhit firmalar otomatik olarak ayrıştırılıp mevcut veritabanınıza (<code>verified_db.json</code>) eklenir.
+          Program EKAP'taki KİK kararlarını ve ihale sonuçlarını, DSİ bölge sayfalarını ve internet aramasını düzenli aralıklarla tarar. Yalnızca sayfada açıkça yazan tutarlar kaydedilir; yazmayan tutar "Bilinmiyor" kalır. İnternet aramasıyla bulunan ihaleler "İnceleme bekliyor" olarak eklenir ve siz doğrulayana kadar hesaba girmez.
         </div>
 
         <!-- SENKRONİZASYON ÖZET KARTLARI (4 KPI) -->
@@ -1031,7 +1031,7 @@ Sınır Değer Katsayısı N: 1,20
                     <th>Resmi Kamu Veri Kaynağı</th>
                     <th>Bağlantı Durumu</th>
                     <th>Son Kontrol</th>
-                    <th>Doğrulanan Kayıt</th>
+                    <th>Bulunan Kayıt</th>
                   </tr>
                 </thead>
                 <tbody id="syncSourceHealthBody">
@@ -1050,7 +1050,7 @@ Sınır Değer Katsayısı N: 1,20
           <!-- SOL: DSİ BÖLGE MÜDÜRLÜKLERİ VE KİK CANLI DUYURU RADARI -->
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Resmi DSİ Bölge Müdürlükleri ve Kamu İhale Duyuru Radarı</div>
+              <div class="card-title">DSİ Bölge Müdürlükleri ve İhale Haberleri</div>
               <span class="badge badge-verified">dsi.gov.tr &amp; ekap.kik.gov.tr</span>
             </div>
             <div class="table-wrap" style="max-height:380px; overflow-y:auto;">
@@ -1058,8 +1058,8 @@ Sınır Değer Katsayısı N: 1,20
                 <thead>
                   <tr>
                     <th>Tarih / Bölge</th>
-                    <th>Resmi Kaynak Kurum</th>
-                    <th>Tespit Edilen Resmi Duyuru / İhale Başlığı</th>
+                    <th>Kaynak</th>
+                    <th>Duyuru / İhale Başlığı</th>
                     <th>Bağlantı</th>
                   </tr>
                 </thead>
@@ -1071,7 +1071,7 @@ Sınır Değer Katsayısı N: 1,20
           <!-- SAĞ: GERÇEK ZAMANLI SENKRONİZASYON VE VERİTABANI GÜNCELLEME GÜNLÜĞÜ -->
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Resmi Veri Toplama ve Veritabanı Güncelleme Günlüğü (Audit Log)</div>
+              <div class="card-title">Tarama Günlüğü</div>
               <span class="badge badge-blue">Otomatik İşlem Kayıtları</span>
             </div>
             <div class="table-wrap" style="max-height:380px; overflow-y:auto;">
@@ -1096,13 +1096,13 @@ Sınır Değer Katsayısı N: 1,20
       <section id="tab-kikcalc" class="tab-pane">
         <div class="page-header">
           <div>
-            <h2>7. Kamu İhale Genel Tebliği (Madde 45.1.1) Resmi Sınır Değer Hesaplama Cetveli</h2>
-            <p>Herhangi bir yapım işi ihalesinde açıklanan Yaklaşık Maliyet ve sunulan teklifleri girerek resmi Sınır Değer hesabını adım adım kontrol edin</p>
+            <h2>7. Kamu İhale Genel Tebliği (Madde 45.1.1) Sınır Değer Hesaplama Cetveli</h2>
+            <p>Herhangi bir yapım işi ihalesinde açıklanan Yaklaşık Maliyet ve sunulan teklifleri girerek sınır değer hesabını adım adım kontrol edin</p>
           </div>
         </div>
 
         <div class="info-guide-banner">
-          <strong>Resmi Mevzuat Formülü:</strong> Kamu İhale Genel Tebliği Madde 45.1.1 uyarınca önce Yaklaşık Maliyetin %40'ı ile %120'si dışındaki teklifler elenir; kalan tekliflerin ortalaması ($T_{\text{ort},1}$) ve standart sapması ($\sigma$) bulunur. Ardından $T_{\text{ort},1} \pm \sigma$ aralığındaki tekliflerin ortalaması ($T_{\text{ort},2}$) alınarak $C$ ve $K$ katsayıları virgülden sonra 3 basamağa yuvarlanır ve <strong>Sınır Değer = $(K \times T_{\text{ort},2}) / (C \times N)$</strong> formülüyle hesaplanır.
+          <strong>Kamu İhale Genel Tebliği Madde 45.1.1:</strong> Yaklaşık maliyetin %40'ının altındaki ve %120'sinin üzerindeki teklifler çıkarılır; kalanların ortalaması ve standart sapması bulunur. Ortalamadan en çok bir standart sapma uzaktaki tekliflerin ikinci ortalaması alınır. C ve K üç basamağa yuvarlanır. <strong>Sınır Değer = (K × ikinci ortalama) / (C × N)</strong>
         </div>
 
         <div class="panel-grid-2">
@@ -1112,31 +1112,36 @@ Sınır Değer Katsayısı N: 1,20
             </div>
             <div class="form-row-2">
               <div class="form-group">
-                <label>İdare Yaklaşık Maliyeti (YM - TL) [Örn: İKN 2023/1241906]</label>
-                <input type="number" id="calcYM" value="571315757" step="1000000" oninput="App.runStandaloneKikCalc()">
+                <label>İdare Yaklaşık Maliyeti (YM - TL) [Örnek: İKN 2024/1792851]</label>
+                <input type="number" id="calcYM" value="49979234.63" step="0.01" oninput="App.runStandaloneKikCalc()">
               </div>
               <div class="form-group">
                 <label>Sınır Değer Katsayısı (N)</label>
                 <select id="calcN" onchange="App.runStandaloneKikCalc()">
-                  <option value="1.20">N = 1,20 (DSİ Altyapı: Baraj, Gölet, Sulama, Taşkın, İsale)</option>
-                  <option value="1.00">N = 1,00 (Üstyapı, Bina, Mekanik ve Elektrik İşleri)</option>
-                  <option value="1.10">N = 1,10 (Özel Katsayılı Karma Yapım İşleri)</option>
+                  <option value="1.00">N = 1,00</option>
+                  <option value="1.05">N = 1,05</option>
+                  <option value="1.10">N = 1,10</option>
+                  <option value="1.15">N = 1,15</option>
+                  <option value="1.20">N = 1,20</option>
                 </select>
+                <span class="field-hint">İdari şartnamede yazar</span>
               </div>
             </div>
             <div class="form-group">
               <label>İhaleye Sunulan Teklif Tutarları (Her satıra bir teklif tutarı yazınız - TL)</label>
-              <textarea id="calcBidsText" rows="8" oninput="App.runStandaloneKikCalc()">394693577
-414319878.75
-428500000
-496800000
-522400000</textarea>
+              <textarea id="calcBidsText" rows="8" oninput="App.runStandaloneKikCalc()">42.699.178,00
+42.819.600,00
+43.000.280,00
+51.000.000,00
+53.838.444,00
+55.742.300,00</textarea>
+              <span class="field-hint">Örnekteki altı teklif, bu ihale için açıklanan 39.176.077,42 TL sınır değerini verir (Taahhüt Haber, 06.02.2025).</span>
             </div>
           </div>
 
           <div class="card">
             <div class="card-header">
-              <div class="card-title">Adım Adım Resmi Sınır Değer Hesaplama Dökümü</div>
+              <div class="card-title">Sınır Değer Hesabının Adımları</div>
               <span class="badge badge-verified">Kamu İhale Genel Tebliği Md. 45.1.1</span>
             </div>
             <div id="standaloneKikOutput"></div>

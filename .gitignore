@@ -11,3 +11,7 @@ src/Installer/payload.zip
 *.suo
 Thumbs.db
 .DS_Store
+
+# Program çalışırken oluşan dosyalar
+data/official_sync_state.json
+data/verified_db.yedek-*.json

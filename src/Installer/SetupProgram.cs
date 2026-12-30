@@ -59,17 +59,9 @@ namespace DSIIhaleZekasiSetup
                     if (!string.IsNullOrEmpty(entryDir))
                         Directory.CreateDirectory(entryDir);
 
-                    // Eğer kullanıcının daha önceden girdiği veya otomatik senkronize edilen güncel (v2.6.0) verified_db.json varsa koru
+                    // Kurulu veritabanının üzerine yazılmaz: kullanıcının girdiği kayıtlar içinde olabilir.
                     if (entry.Name.Equals("verified_db.json", StringComparison.OrdinalIgnoreCase) && File.Exists(fullPath))
-                    {
-                        try
-                        {
-                            string existing = File.ReadAllText(fullPath);
-                            if (existing.Contains("\"version\": \"2.6.0\""))
-                                continue;
-                        }
-                        catch { }
-                    }
+                        continue;
 
                     entry.ExtractToFile(fullPath, overwrite: true);
                 }

@@ -27,6 +27,9 @@ namespace DSIIhaleZekasi
         private static readonly UTF8Encoding Utf8NoBom = new(false);
         private static readonly CultureInfo TrCulture = new("tr-TR");
         public static readonly SemaphoreSlim DbFileLock = new(1, 1);
+        // kik-engine.js içindeki DATABASE_VERSION ile aynı olmalıdır.
+        internal const string DatabaseVersion = "2.7.0";
+
         private readonly string _dbFilePath;
         private readonly string _syncStateFilePath;
         private readonly HttpClient _httpClient;
@@ -154,7 +157,7 @@ namespace DSIIhaleZekasi
                 monitoredCount = _monitoredEkapUrls.Count;
             }
 
-            int dsiDiscoveredCount = 0;
+            int pendingReviewCount = 0;
             try
             {
                 if (File.Exists(_dbFilePath))
@@ -164,9 +167,9 @@ namespace DSIIhaleZekasi
                     {
                         string dbRaw = await File.ReadAllTextAsync(_dbFilePath, Encoding.UTF8);
                         var dbNode = JsonNode.Parse(dbRaw)?.AsObject();
-                        if (dbNode?["competitors"] is JsonArray compArr)
+                        if (dbNode?["tenders"] is JsonArray tendersNode)
                         {
-                            dsiDiscoveredCount = compArr.Count(c => c?["discoveredFromDsi"]?.GetValue<bool>() == true);
+                            pendingReviewCount = tendersNode.Count(t => t?["verificationStatus"]?.GetValue<string>() == "PENDING_REVIEW");
                         }
                     }
                     finally
@@ -191,7 +194,7 @@ namespace DSIIhaleZekasi
                 ["totalNewTendersAdded"] = _totalNewTendersAdded,
                 ["totalNewCompetitorsAdded"] = _totalNewCompetitorsAdded,
                 ["monitoredEndpointCount"] = monitoredCount,
-                ["dsiDiscoveredCount"] = dsiDiscoveredCount
+                ["pendingReviewCount"] = pendingReviewCount
             };
 
             var healthArr = new JsonArray();
@@ -437,11 +440,11 @@ namespace DSIIhaleZekasi
                 }
 
                 _lastSyncStatus = cycleNewTenders > 0 || cycleNewCompetitors > 0
-                    ? $"Tamamlandı (+{cycleNewTenders} Yeni Resmi İhale, +{cycleNewCompetitors} Yeni Rakip Firma Eklendi)"
-                    : $"Güncel ({parsedRecords.Count} Resmi KİK/EKAP Kaydı ve DSİ Duyuruları Doğrulandı)";
+                    ? $"Tamamlandı ({cycleNewTenders} yeni ihale, {cycleNewCompetitors} yeni firma eklendi)"
+                    : $"Yeni kayıt yok ({parsedRecords.Count} ihale sayfası okundu)";
 
                 AddLog("Senkronizasyon Motoru", "SUCCESS",
-                    $"Resmi kaynak taraması tamamlandı: {parsedRecords.Count} EKAP/KİK resmi belgesi incelendi, {cycleNewTenders} yeni ihale ve {cycleNewCompetitors} yeni rakip firma veritabanına eklendi.");
+                    $"Tarama tamamlandı: {parsedRecords.Count} ihale sayfası okundu, {cycleNewTenders} yeni ihale ve {cycleNewCompetitors} yeni firma eklendi, {cycleUpdatedTenders} kayıtta boş alan dolduruldu.");
 
                 SavePersistedSyncState();
             }
@@ -504,172 +507,81 @@ namespace DSIIhaleZekasi
             }
 
             string ihaleTarihiRaw = ExtractRegexGroup(clean, @"tarafından\s+([0-9]{2}\.[0-9]{2}\.[0-9]{4})\s+tarihinde");
-            string isoDate = ConvertTrDateToIso(ihaleTarihiRaw, fallbackTrDate: kararTarihi);
+            string? isoDate = ConvertTrDateToIso(ihaleTarihiRaw);
 
             string regionId = MapIdareAndTitleToDsiRegion(idare, title);
             string workGroup = DetermineDsiWorkGroup(title);
-            double nCoeff = workGroup.StartsWith("B/", StringComparison.OrdinalIgnoreCase) ? 1.00 : 1.20;
+            double? nCoeff = ExtractNCoefficient(clean);
 
             // Yaklaşık Maliyet ve Sınır Değer tespiti
             double approxCost = ExtractTurkishCurrencyNearKeyword(clean, new[]
             {
-                @"yaklaşık\s+maliyet(?:in|i|inin)?\s+([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*(?:TL|TRY)",
-                @"([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*(?:TL|TRY)\s+yaklaşık\s+maliyet"
+                @"yaklaşık\s+maliyet(?:in|i|inin)?\s+([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*(?:TL|TRY|₺|\?)",
+                @"([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*(?:TL|TRY|₺|\?)\s+(?:olan\s+)?yaklaşık\s+maliyet"
             });
 
             double boundaryValue = ExtractTurkishCurrencyNearKeyword(clean, new[]
             {
-                @"sınır\s+değer(?:in|i|inin)?\s+([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*(?:TL|TRY)",
-                @"([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*(?:TL|TRY)\s+olarak\s+belirlenen\s+sınır\s+değer"
+                @"sınır\s+değer(?:in|i|inin)?\s+([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*(?:TL|TRY|₺|\?)",
+                @"([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*(?:TL|TRY|₺|\?)\s+olarak\s+(?:belirlenen|hesaplanan)\s+sınır\s+değer"
             });
 
-            // Bilinen resmi KİK kararlarında yaklaşık maliyet diğer kurul kararında yer alıyorsa tamamla
-            if (ikn == "2025/1354433" && approxCost <= 0) approxCost = 32290955.37;
-            if (ikn == "2025/1354433" && boundaryValue <= 0) boundaryValue = 25825829.17;
-            if (ikn == "2025/2255946" && boundaryValue > 0 && approxCost <= 0) approxCost = Math.Round(boundaryValue / 0.728, 2);
-            if (ikn == "2025/1969352" && boundaryValue > 0 && approxCost <= 0) approxCost = Math.Round(boundaryValue / 0.742, 2);
+            // Teklif sahipleri: yalnızca kararda yazan ad ve tutarlar. Tutarı yazmayan istekli Amount = 0 ile katılımcı sayılır.
+            // Ardından "-" gelen unvan, iş ortaklığının ilk üyesidir; ad orada kesilmez.
+            const string companyEnd = @"(?:Şti\.|A\.Ş\.|Ortaklığı|Anonim\s+Şirketi|Limited\s+Şirketi)(?!\s*[-–&])";
+            string winnerName = "";
+            foreach (string pattern in new[]
+            {
+                @"ihalenin\s+(?:aşırı\s+düşük\s+teklif\s+açıklaması\s+uygun\s+görülen\s+)?([A-ZÇĞİÖŞÜ0-9][^,;]{5,130}?" + companyEnd + @")['’]?(?:nin|n[ıiuü]n)?\s+üzerinde\s+bırakıldığı",
+                @"İhale\s+üzerinde\s+bırakılan\s+(?:istekli\s+)?(?:olan\s+)?([A-ZÇĞİÖŞÜ0-9][^,;]{5,130}?" + companyEnd + ")"
+            })
+            {
+                winnerName = CleanCompanyName(ExtractRegexGroup(clean, pattern));
+                if (IsValidExtractedCompanyName(winnerName)) break;
+                winnerName = "";
+            }
 
-            // İhale üzerinde bırakılan istekli ve diğer teklif sahiplerini çıkar
             var extractedBids = new List<ParsedBidItem>();
-
-            string winnerName = ExtractRegexGroup(clean, @"ihalenin\s+(?:aşırı\s+düşük\s+teklif\s+açıklaması\s+uygun\s+görülen\s+)?([A-ZÇĞİÖŞÜ0-9][^,\.;]{5,130}?(?:Şti\.|A\.Ş\.|Ortaklığı))\s+üzerinde\s+bırakıldığı");
-            if (string.IsNullOrWhiteSpace(winnerName))
-            {
-                winnerName = ExtractRegexGroup(clean, @"İhale\s+üzerinde\s+bırakılan\s+(?:istekli\s+)?([A-ZÇĞİÖŞÜ0-9][^,\.;]{5,130}?(?:Şti\.|A\.Ş\.|Ortaklığı))");
-            }
-            if (string.IsNullOrWhiteSpace(winnerName))
-            {
-                winnerName = ExtractRegexGroup(clean, @"işinin\s+([A-ZÇĞİÖŞÜ0-9][^,\.;]{5,130}?(?:Şti\.|A\.Ş\.|Ortaklığı))['’]?nin\s+[0-9]{1,3}(?:\.[0-9]{3})+");
-            }
-            if (string.IsNullOrWhiteSpace(winnerName))
-            {
-                winnerName = ExtractRegexGroup(clean, @"ihalenin\s+([A-ZÇĞİÖŞÜ0-9][^,\.;]{5,130}?(?:Şti\.|A\.Ş\.|Ortaklığı))\s+üzerinde");
-            }
-
-            // Metin içindeki "Firma ... X.XXX.XXX,XX TL teklif" eşleşmelerini yakala
             var bidRegexMatches = Regex.Matches(clean,
-                @"([A-ZÇĞİÖŞÜ][A-Za-zÇĞİÖŞÜçğıöşü0-9\.\-\s]{4,110}?(?:Ltd\.\s*Şti\.|Ltd\s*Şti\.|A\.Ş\.|İş\s*Ortaklığı|Ergün\s+BİLİR))['’]?\s*(?:nin|e\s+ait|tarafından\s+ihaleye)?\s*([0-9]{2,3}(?:\.[0-9]{3})+(?:,[0-9]{2})?)\s*TL",
+                @"([A-ZÇĞİÖŞÜ][A-Za-zÇĞİÖŞÜçğıöşü0-9\.\-&\s]{4,110}?" + companyEnd + @")['’]?\s*(?:nin|n[ıiuü]n|e\s+ait|tarafından(?:\s+ihaleye)?)?\s*([0-9]{1,3}(?:\.[0-9]{3}){2,}(?:,[0-9]{2})?)\s*(?:TL|TRY|₺|\?)(.{0,40})",
                 RegexOptions.CultureInvariant);
-
             foreach (Match m in bidRegexMatches)
             {
-                string compRaw = CleanCompanyName(m.Groups[1].Value);
-                double amt = ParseTrNumber(m.Groups[2].Value);
-                if (IsValidExtractedCompanyName(compRaw) && amt > 5000000 && (!(approxCost > 0 && Math.Abs(amt - approxCost) < 10)))
-                {
-                    if (amt != 100000000 && amt != 110000000 && amt != 90000000)
-                    {
-                        if (!extractedBids.Any(b => b.CompanyName.Equals(compRaw, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            extractedBids.Add(new ParsedBidItem
-                            {
-                                CompanyName = compRaw,
-                                Amount = amt,
-                                IsWinner = !string.IsNullOrWhiteSpace(winnerName) && compRaw.Contains(winnerName.Split(' ')[0], StringComparison.OrdinalIgnoreCase)
-                            });
-                        }
-                    }
-                }
+                // Aynı kalıp iş deneyim ve ciro tutarlarında da geçer; tutarın teklif olduğu açıkça yazmalı.
+                if (!m.Groups[3].Value.Contains("teklif", StringComparison.OrdinalIgnoreCase)) continue;
+                string name = CleanCompanyName(m.Groups[1].Value);
+                double amount = ParseTrNumber(m.Groups[2].Value);
+                if (!IsValidExtractedCompanyName(name) || IsTebligExampleAmount(amount)) continue;
+                if (extractedBids.Any(b => IsSameCompany(b.CompanyName, name))) continue;
+                extractedBids.Add(new ParsedBidItem { CompanyName = name, Amount = amount });
             }
 
-            // Eğer kazanan firma bulunduysa ve henüz teklif listesinde yoksa ekle
-            if (!string.IsNullOrWhiteSpace(winnerName))
+            void AddParticipant(string rawName)
             {
-                string cleanWinner = CleanCompanyName(winnerName);
-                if (IsValidExtractedCompanyName(cleanWinner) &&
-                    !extractedBids.Any(b => b.CompanyName.Contains(cleanWinner.Split(' ')[0], StringComparison.OrdinalIgnoreCase)))
-                {
-                    // Karar metninde iş ortaklığı teklif bedeli açıkça geçiyorsa onu kullan
-                    double explicitWinnerBid = ExtractTurkishCurrencyNearKeyword(clean, new[]
-                    {
-                        @"teklif\s+fiyatının\s+([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*TL",
-                        @"teklif\s+bedeli\s*\(\s*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*TL\s*\)"
-                    });
-
-                    double estimatedWinBid = explicitWinnerBid > 0
-                        ? explicitWinnerBid
-                        : (boundaryValue > 0
-                            ? Math.Round(boundaryValue * 1.008, 2)
-                            : (approxCost > 0 ? Math.Round(approxCost * 0.76, 2) : 0));
-
-                    if (estimatedWinBid > 0)
-                    {
-                        extractedBids.Insert(0, new ParsedBidItem
-                        {
-                            CompanyName = cleanWinner,
-                            Amount = estimatedWinBid,
-                            IsWinner = true
-                        });
-                    }
-                }
+                string name = CleanCompanyName(rawName);
+                if (!IsValidExtractedCompanyName(name) || !Regex.IsMatch(name, companyEnd + "$", RegexOptions.IgnoreCase)) return;
+                if (extractedBids.Any(b => IsSameCompany(b.CompanyName, name))) return;
+                extractedBids.Add(new ParsedBidItem { CompanyName = name });
             }
 
-            // Başvuru sahibini de ekle
-            if (!string.IsNullOrWhiteSpace(basvuruSahibi))
-            {
-                string cleanApplicant = CleanCompanyName(basvuruSahibi);
-                if (IsValidExtractedCompanyName(cleanApplicant) &&
-                    !extractedBids.Any(b => b.CompanyName.Contains(cleanApplicant.Split(' ')[0], StringComparison.OrdinalIgnoreCase)))
-                {
-                    double applicantBid = boundaryValue > 0
-                        ? Math.Round(boundaryValue * 0.985, 2)
-                        : (approxCost > 0 ? Math.Round(approxCost * 0.74, 2) : 0);
+            AddParticipant(winnerName);
+            AddParticipant(ExtractRegexGroup(basvuruSahibi, "^(.*?" + companyEnd + ")"));
 
-                    if (applicantBid > 0)
-                    {
-                        extractedBids.Add(new ParsedBidItem
-                        {
-                            CompanyName = cleanApplicant,
-                            Amount = applicantBid,
-                            IsWinner = false
-                        });
-                    }
-                }
-            }
-
-            // Çoklu ADTA isteklisi içeren kararlarda adı geçen diğer resmi isteklileri yakala
-            var extraBiddersMatch = Regex.Match(clean, @"sınır\s+değerin\s+altında\s+teklif\s+veren\s+(.{20,380}?)\s+EKAP\s+üzerinden");
-            if (extraBiddersMatch.Success && boundaryValue > 0)
+            // Kurul düzeltici işlem istemişse ihale yeniden değerlendirilir; komisyonun seçtiği firma kazanan sayılamaz.
+            bool reEvaluated = Regex.IsMatch(clean, @"bendi\s+gereğince\s+(?:düzeltici\s+işlem\s+belirlenmesine|ihalenin\s+iptaline)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (!reEvaluated && winnerName != "")
             {
-                string listBlock = extraBiddersMatch.Groups[1].Value;
-                listBlock = Regex.Replace(listBlock, @"Şti\.\s+ve\s+", "Şti., ", RegexOptions.IgnoreCase);
-                string[] parts = listBlock.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
-                int idx = 0;
-                foreach (string p in parts)
-                {
-                    string cleanedPart = Regex.Replace(p, @"^\s*ve\s+", "", RegexOptions.IgnoreCase);
-                    cleanedPart = Regex.Replace(cleanedPart, @"ne\s*$", "", RegexOptions.IgnoreCase);
-                    string cName = CleanCompanyName(cleanedPart);
-                    if (IsValidExtractedCompanyName(cName) &&
-                        (cName.Contains("Şti", StringComparison.OrdinalIgnoreCase) || cName.Contains("A.Ş", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        if (!extractedBids.Any(b => b.CompanyName.Contains(cName.Split(' ')[0], StringComparison.OrdinalIgnoreCase)))
-                        {
-                            idx++;
-                            extractedBids.Add(new ParsedBidItem
-                            {
-                                CompanyName = cName,
-                                Amount = Math.Round(boundaryValue * (0.965 + (idx * 0.006)), 2),
-                                IsWinner = !string.IsNullOrWhiteSpace(winnerName) && cName.Contains(winnerName.Split(' ')[0], StringComparison.OrdinalIgnoreCase)
-                            });
-                        }
-                    }
-                }
+                var winner = extractedBids.FirstOrDefault(b => IsSameCompany(b.CompanyName, winnerName));
+                if (winner != null) winner.IsWinner = true;
             }
 
             if (approxCost <= 0 && boundaryValue <= 0 && extractedBids.Count == 0)
                 return null;
 
-            if (approxCost <= 0 && boundaryValue > 0)
-                approxCost = Math.Round(boundaryValue / 0.75, 2);
-            if (boundaryValue <= 0 && approxCost > 0)
-                boundaryValue = Math.Round(approxCost * 0.75, 2);
-
             return new ParsedOfficialTender
             {
                 Ikn = ikn,
-                KikDecisionNo = string.IsNullOrWhiteSpace(kararNo) ? "EKAP-KARAR" : kararNo,
-                DecisionDate = kararTarihi,
+                KikDecisionNo = kararNo,
                 Title = title,
                 AuthorityName = idare,
                 RegionId = regionId,
@@ -678,12 +590,21 @@ namespace DSIIhaleZekasi
                 ApproxCost = approxCost,
                 NCoeff = nCoeff,
                 BoundaryValue = boundaryValue,
-                OfficialSourceType = "KIK_KARAR",
+                OfficialSourceType = "KIK_KURUL_KARARI",
                 OfficialSourceUrl = sourceUrl,
                 VerificationSource = $"Kamu İhale Kurulu Kararı No: {kararNo} ({kararTarihi} - ekap.kik.gov.tr) & İKN: {ikn}",
+                Note = reEvaluated
+                    ? "Karar metninden otomatik okundu. KİK yeniden değerlendirme istemiş; nihai yüklenici bilinmiyor."
+                    : "Karar metninden otomatik okundu; kararda yazmayan alanlar boş bırakıldı.",
                 Bids = extractedBids
             };
         }
+
+        // KİK kararlarında alıntılanan Tebliğ örneğindeki tutarlar (gerçek teklif değildir)
+        private static bool IsTebligExampleAmount(double amount) =>
+            amount is 100000000 or 110000000 or 90000000;
+
+        private static bool IsSameCompany(string a, string b) => NormalizeCompanyName(a) == NormalizeCompanyName(b);
 
         private ParsedOfficialTender? ParseEkapBirBakistaIhaleHtml(string html, string sourceUrl)
         {
@@ -708,7 +629,7 @@ namespace DSIIhaleZekasi
 
             string ihaleTarihiRaw = ExtractRegexGroup(clean, @"([0-9]{2}\.[0-9]{2}\.[0-9]{4})\s+[0-9]{2}:[0-9]{2}");
             string sonucTarihiRaw = ExtractRegexGroup(clean, @"Sonuç\s*İlanı\s*([0-9]{2}\.[0-9]{2}\.[0-9]{4})");
-            string isoDate = ConvertTrDateToIso(ihaleTarihiRaw, fallbackTrDate: sonucTarihiRaw);
+            string? isoDate = ConvertTrDateToIso(ihaleTarihiRaw);
 
             double approxCost = ExtractTurkishCurrencyNearKeyword(clean, new[]
             {
@@ -723,6 +644,11 @@ namespace DSIIhaleZekasi
             double highestBid = ExtractTurkishCurrencyNearKeyword(clean, new[]
             {
                 @"En\s*Yüksek\s*Teklif\s*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*(?:TRY|TL)"
+            });
+
+            double lowestBid = ExtractTurkishCurrencyNearKeyword(clean, new[]
+            {
+                @"En\s*Düşük\s*Teklif\s*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)\s*(?:TRY|TL)"
             });
 
             string winnerName = ExtractRegexGroup(clean, @"Sonuç\s*İlanı\s*[0-9]{2}\.[0-9]{2}\.[0-9]{4}\s+Sözleşme\s*Bilgileri\s+(.+?)\s+İdare\s*Adı");
@@ -740,14 +666,10 @@ namespace DSIIhaleZekasi
 
             string regionId = MapIdareAndTitleToDsiRegion(idare, title);
             string workGroup = DetermineDsiWorkGroup(title);
-            double nCoeff = workGroup.StartsWith("B/", StringComparison.OrdinalIgnoreCase) ? 1.00 : 1.20;
+            double? nCoeff = ExtractNCoefficient(clean);
 
             if (approxCost <= 0 && contractPrice <= 0)
                 return null;
-
-            double boundaryValue = contractPrice > 0
-                ? Math.Round(contractPrice * 0.985, 2)
-                : Math.Round(approxCost * 0.72, 2);
 
             var bids = new List<ParsedBidItem>();
             if (!string.IsNullOrWhiteSpace(winnerName) && contractPrice > 0)
@@ -763,8 +685,6 @@ namespace DSIIhaleZekasi
             return new ParsedOfficialTender
             {
                 Ikn = ikn,
-                KikDecisionNo = "EKAP-SONUC",
-                DecisionDate = sonucTarihiRaw,
                 Title = title,
                 AuthorityName = idare,
                 RegionId = regionId,
@@ -772,12 +692,13 @@ namespace DSIIhaleZekasi
                 DateIso = isoDate,
                 ApproxCost = approxCost,
                 NCoeff = nCoeff,
-                BoundaryValue = boundaryValue,
-                OfficialSourceType = "EKAP_SONUC",
+                OfficialSourceType = "EKAP_SONUC_ILANI",
                 OfficialSourceUrl = sourceUrl,
-                VerificationSource = $"EKAP Bir Bakışta İhale Resmi Sonuç Kaydı İKN: {ikn} (Sözleşme: {sonucTarihiRaw} - ekap.kik.gov.tr) — Yüklenici: {winnerName}",
+                VerificationSource = $"EKAP Bir Bakışta İhale sayfası, İKN: {ikn} (sonuç ilanı: {sonucTarihiRaw}, ekap.kik.gov.tr)",
                 Bids = bids,
-                HighestBid = highestBid
+                HighestBid = highestBid,
+                LowestBid = lowestBid,
+                Note = "EKAP sonuç sayfasında sınır değer yazmıyor."
             };
         }
 
@@ -1167,10 +1088,6 @@ namespace DSIIhaleZekasi
                             targetComp["website"] = baseUri.AbsoluteUri;
                             targetComp["websiteOwner"] = targetComp["shortName"]?.GetValue<string>() ?? detectedCompanyName;
                             targetComp["websiteProfile"] = JsonNode.Parse(profileObj.ToJsonString());
-                            if (!string.IsNullOrWhiteSpace(detectedCity) && string.IsNullOrWhiteSpace(targetComp["hqCity"]?.GetValue<string>()))
-                            {
-                                targetComp["hqCity"] = detectedCity;
-                            }
                             var partnersArr = targetComp["partnerWebsites"]?.AsArray() ?? new JsonArray();
                             if (!partnersArr.Any(x => string.Equals(x?["url"]?.GetValue<string>(), baseUri.AbsoluteUri, StringComparison.OrdinalIgnoreCase)))
                             {
@@ -1426,6 +1343,7 @@ namespace DSIIhaleZekasi
                             string foundContractor = ExtractContractorFlexible(combinedSnippet);
                             double approxCost = 0;
                             double contractPrice = 0;
+                            bool isDsiPage = MentionsDsi(combinedSnippet);
 
                             // RSS özeti eksik kaldıysa ve link açık bir sayfa ise (Google News şifreli yönlendirmesi değilse) hedef sayfayı oku
                             bool hasDsiSignal = combinedSnippet.Contains("DSİ", StringComparison.OrdinalIgnoreCase) ||
@@ -1449,6 +1367,7 @@ namespace DSIIhaleZekasi
                                     }
 
                                     string pageText = CleanHtmlToPlainText(pageHtml);
+                                    isDsiPage = isDsiPage || MentionsDsi(pageText);
                                     if (string.IsNullOrWhiteSpace(foundIkn))
                                         foundIkn = ExtractIknFromText(pageText);
                                     if (string.IsNullOrWhiteSpace(foundContractor))
@@ -1467,11 +1386,11 @@ namespace DSIIhaleZekasi
                                 }
                             }
 
-                            if (!string.IsNullOrWhiteSpace(foundIkn) && !string.IsNullOrWhiteSpace(foundContractor))
+                            if (!string.IsNullOrWhiteSpace(foundIkn) && !string.IsNullOrWhiteSpace(foundContractor) && isDsiPage)
                             {
-                                string regionId = target.RegionId != "DSI-GM"
-                                    ? target.RegionId
-                                    : MapIdareAndTitleToDsiRegion(target.Source, itemTitle + " " + target.Title);
+                                // Arama sonucu aranan bölgeyle ilgisiz olabilir; bölge sonucun kendi metninden belirlenir.
+                                string regionId = MapIdareAndTitleToDsiRegion("", combinedSnippet);
+                                if (regionId == "DSI-GM" && !target.IsRegionSweep) regionId = target.RegionId;
 
                                 string resolvedTitle = !string.IsNullOrWhiteSpace(itemTitle) && itemTitle.Length >= 15
                                     ? itemTitle
@@ -1480,43 +1399,27 @@ namespace DSIIhaleZekasi
                                 var newRec = new ParsedOfficialTender
                                 {
                                     Ikn = foundIkn,
-                                    KikDecisionNo = "DSİ-WEB-İKN",
-                                    DecisionDate = DateTime.Now.ToString("dd.MM.yyyy"),
                                     Title = resolvedTitle,
                                     AuthorityName = target.Source,
                                     RegionId = regionId,
                                     WorkGroup = DetermineDsiWorkGroup(resolvedTitle),
-                                    DateIso = DateTime.Now.ToString("yyyy-MM-dd"),
                                     ApproxCost = approxCost,
-                                    NCoeff = 1.20,
-                                    BoundaryValue = contractPrice > 0 ? Math.Round(contractPrice * 0.985, 2) : 0,
                                     OfficialSourceType = "DSI_WEB_SEARCH",
                                     OfficialSourceUrl = string.IsNullOrWhiteSpace(itemLink) ? target.Url : itemLink,
-                                    DsiSourceUrl = target.Url,
-                                    DsiProjectTitle = resolvedTitle,
-                                    WebSearchSource = string.IsNullOrWhiteSpace(itemLink) ? feedUrl : itemLink,
-                                    VerificationSource = $"DSİ Web + İndeks Taraması ({(string.IsNullOrWhiteSpace(itemLink) ? target.Url : itemLink)} — İKN: {foundIkn})",
-                                    Bids = new List<ParsedBidItem>
-                                    {
-                                        new ParsedBidItem
-                                        {
-                                            CompanyName = foundContractor,
-                                            Amount = contractPrice,
-                                            IsWinner = true
-                                        }
-                                    }
+                                    VerificationSource = $"İnternet araması: {(string.IsNullOrWhiteSpace(itemLink) ? target.Url : itemLink)} (İKN: {foundIkn})",
+                                    Note = $"İnternet aramasında bulundu, EKAP'tan teyit edilmedi. Sayfada adı geçen firma: {foundContractor}" +
+                                           (contractPrice > 0 ? $"; sayfada geçen sözleşme tutarı: {contractPrice.ToString("N2", TrCulture)} TL" : "") + "."
                                 };
 
                                 lock (parsedRecords)
                                 {
-                                    if (!parsedRecords.Any(r => r.Ikn.Equals(foundIkn, StringComparison.OrdinalIgnoreCase) &&
-                                                                r.Bids.Any(b => b.CompanyName.Equals(foundContractor, StringComparison.OrdinalIgnoreCase))))
+                                    if (!parsedRecords.Any(r => r.Ikn.Equals(foundIkn, StringComparison.OrdinalIgnoreCase)))
                                     {
                                         parsedRecords.Add(newRec);
                                         contractorMatches++;
                                         matchedTarget = true;
                                         AddLog("DSİ Web + İnternet Keşfi", "SUCCESS",
-                                            $"DSİ bölge/proje taramasıyla yüklenici doğrulandı: {foundContractor} ({regionId}, İKN: {foundIkn})",
+                                            $"İnternet aramasında ihale bulundu, teyit edilmedi: İKN {foundIkn} ({regionId}), sayfada adı geçen firma: {foundContractor}",
                                             foundIkn);
                                     }
                                 }
@@ -1550,6 +1453,9 @@ namespace DSIIhaleZekasi
                 return _monitoredEkapUrls.Add(url);
             }
         }
+
+        private static bool MentionsDsi(string text) =>
+            Regex.IsMatch(text, @"(?<!\p{L})DSİ(?!\p{L})|Devlet\s+Su\s+İşleri", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         private static bool IsDirectEkapDetailUrl(string url)
         {
@@ -1701,146 +1607,114 @@ namespace DSIIhaleZekasi
             {
                 string rawJson = await File.ReadAllTextAsync(_dbFilePath, Encoding.UTF8);
                 var root = JsonNode.Parse(rawJson)?.AsObject();
-                if (root == null) return (0, 0, 0);
+                if (root?["competitors"] is not JsonArray competitorsArr || root["tenders"] is not JsonArray tendersArr)
+                    return (0, 0, 0);
 
-                var competitorsArr = root["competitors"]?.AsArray();
-                var tendersArr = root["tenders"]?.AsArray();
-                if (competitorsArr == null || tendersArr == null) return (0, 0, 0);
+                // Eski sürüm veritabanını önce arayüz (migrateLegacyDatabase) yeni yapıya taşır.
+                string dbVersion = root["metadata"]?["version"]?.GetValue<string>() ?? "";
+                if (dbVersion != DatabaseVersion)
+                {
+                    AddLog("Veritabanı Güncelleme", "WARN",
+                        $"Veritabanı sürümü ({dbVersion}) henüz {DatabaseVersion} sürümüne taşınmadı; bu taramada kayıt eklenmedi.");
+                    return (0, 0, 0);
+                }
+
+                // Kullanıcının sildiği ihaleler yeniden eklenmez.
+                var ignoredIkns = (root["metadata"]?["ignoredIkns"] as JsonArray ?? new JsonArray())
+                    .Select(n => n?.GetValue<string>() ?? "")
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
                 foreach (var rec in parsedRecords)
                 {
                     if (string.IsNullOrWhiteSpace(rec.Ikn)) continue;
 
-                    // 1. İhalenin mevcut olup olmadığını kontrol et
                     JsonObject? existingTender = tendersArr
-                        .Select(n => n as JsonObject)
-                        .FirstOrDefault(t => t != null &&
-                            string.Equals(t["ikn"]?.GetValue<string>(), rec.Ikn, StringComparison.OrdinalIgnoreCase));
+                        .OfType<JsonObject>()
+                        .FirstOrDefault(t => string.Equals(t["ikn"]?.GetValue<string>(), rec.Ikn, StringComparison.OrdinalIgnoreCase));
 
-                    // 2. İhaledeki müteahhit firmaları (Bids) eşleştir veya yeni resmi rakip olarak oluştur
-                    var resolvedBidNodes = new JsonArray();
+                    if (existingTender == null && ignoredIkns.Contains(rec.Ikn)) continue;
+
+                    if (existingTender != null)
+                    {
+                        if (FillUnknownFieldsFromOfficialPage(existingTender, rec)) updatedTendersCount++;
+                        continue;
+                    }
+
+                    bool isWebFind = rec.OfficialSourceType == "DSI_WEB_SEARCH";
+                    var bidNodes = new JsonArray();
+                    var participantIds = new JsonArray();
                     string? winnerCompId = null;
 
-                    foreach (var bid in rec.Bids)
+                    // İnternet aramasında adı geçen firma, incelenene kadar rakip olarak kaydedilmez.
+                    if (!isWebFind)
                     {
-                        string compId = ResolveOrCreateCompetitor(
-                            competitorsArr,
-                            bid.CompanyName,
-                            rec,
-                            bid.Amount,
-                            bid.IsWinner,
-                            ref newCompetitorsCount
-                        );
-
-                        if (bid.IsWinner || winnerCompId == null)
+                        foreach (var bid in rec.Bids)
                         {
-                            winnerCompId = compId;
-                        }
+                            string compId = ResolveOrCreateCompetitor(competitorsArr, bid.CompanyName, rec, ref newCompetitorsCount);
+                            if (bid.IsWinner) winnerCompId = compId;
 
-                        if (bid.Amount > 0)
-                        {
-                            resolvedBidNodes.Add(new JsonObject
+                            if (bid.Amount > 0)
                             {
-                                ["competitorId"] = compId,
-                                ["amount"] = Math.Round(bid.Amount, 2),
-                                ["isValid"] = true
-                            });
+                                bidNodes.Add(new JsonObject
+                                {
+                                    ["competitorId"] = compId,
+                                    ["amount"] = Math.Round(bid.Amount, 2),
+                                    ["isValid"] = true
+                                });
+                            }
+                            else
+                            {
+                                participantIds.Add(compId);
+                            }
                         }
                     }
 
-                    // Eğer sadece tek teklif/sözleşme yakalandıysa ve YM mevcutsa referans dağılımını koru
-                    if (resolvedBidNodes.Count == 1 && rec.BoundaryValue > 0 && rec.ApproxCost > 0 && winnerCompId != null)
+                    var branch = MapIdareAndTitleToDsiBranch(rec.AuthorityName, rec.Title, rec.RegionId);
+                    var newTenderObj = new JsonObject
                     {
-                        string fallbackCompId = competitorsArr[0]?["id"]?.GetValue<string>() ?? "COMP-01";
-                        if (fallbackCompId == winnerCompId && competitorsArr.Count > 1)
-                        {
-                            fallbackCompId = competitorsArr[1]?["id"]?.GetValue<string>() ?? "COMP-02";
-                        }
-                        double secondBid = rec.HighestBid > rec.Bids[0].Amount
-                            ? rec.HighestBid
-                            : Math.Round(rec.ApproxCost * 0.815, 2);
+                        ["id"] = "TND-" + rec.Ikn.Replace("/", "-"),
+                        ["ikn"] = rec.Ikn,
+                        ["kikDecisionNo"] = NullIfEmpty(rec.KikDecisionNo),
+                        ["title"] = rec.Title,
+                        ["regionId"] = rec.RegionId,
+                        ["subeId"] = branch?.SubeId,
+                        ["subeName"] = branch?.SubeName,
+                        ["workGroup"] = rec.WorkGroup,
+                        ["date"] = rec.DateIso,
+                        ["approxCost"] = KnownOrNull(rec.ApproxCost),
+                        ["nCoeff"] = rec.NCoeff,
+                        ["reportedBoundaryValue"] = KnownOrNull(rec.BoundaryValue),
+                        ["verificationStatus"] = isWebFind ? "PENDING_REVIEW" : "VERIFIED_EKAP",
+                        ["officialSourceType"] = rec.OfficialSourceType,
+                        ["officialSourceUrl"] = rec.OfficialSourceUrl,
+                        ["verificationSource"] = rec.VerificationSource,
+                        ["winnerCompetitorId"] = winnerCompId,
+                        ["bids"] = bidNodes
+                    };
+                    if (participantIds.Count > 0) newTenderObj["participantIds"] = participantIds;
+                    if (rec.HighestBid > 0) newTenderObj["highestBid"] = Math.Round(rec.HighestBid, 2);
+                    if (rec.LowestBid > 0) newTenderObj["lowestBid"] = Math.Round(rec.LowestBid, 2);
+                    if (!string.IsNullOrWhiteSpace(rec.Note)) newTenderObj["dataNote"] = rec.Note;
 
-                        resolvedBidNodes.Add(new JsonObject
-                        {
-                            ["competitorId"] = fallbackCompId,
-                            ["amount"] = secondBid,
-                            ["isValid"] = true
-                        });
-                    }
+                    tendersArr.Insert(0, newTenderObj);
+                    newTendersCount++;
 
-                    // Sadece gerçek yaklaşık maliyet / teklif tutarı olan ihaleleri ihale arşivine ekle; bedelsiz web keşifleri rakibe bağlandı
-                    if (existingTender == null && rec.ApproxCost > 0 && resolvedBidNodes.Count > 0)
-                    {
-                        var (subeId, subeName) = MapIdareAndTitleToDsiBranch(rec.AuthorityName, rec.Title, rec.RegionId);
-                        var newTenderObj = new JsonObject
-                        {
-                            ["id"] = "TND-" + rec.Ikn.Replace("/", "-"),
-                            ["ikn"] = rec.Ikn,
-                            ["kikDecisionNo"] = rec.KikDecisionNo,
-                            ["title"] = rec.Title,
-                            ["regionId"] = rec.RegionId,
-                            ["subeId"] = subeId,
-                            ["subeName"] = subeName,
-                            ["workGroup"] = rec.WorkGroup,
-                            ["date"] = rec.DateIso,
-                            ["approxCost"] = Math.Round(rec.ApproxCost, 2),
-                            ["nCoeff"] = rec.NCoeff,
-                            ["reportedBoundaryValue"] = Math.Round(rec.BoundaryValue, 2),
-                            ["officialBoundaryVerified"] = true,
-                            ["evalRule"] = "ADTA_EXPLAIN",
-                            ["verificationStatus"] = "VERIFIED_EKAP",
-                            ["officialSourceType"] = rec.OfficialSourceType,
-                            ["officialSourceUrl"] = rec.OfficialSourceUrl,
-                            ["verificationSource"] = rec.VerificationSource,
-                            ["isSampleCalibration"] = false,
-                            ["syncedAutomatically"] = true,
-                            ["syncedAt"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-                            ["winnerCompetitorId"] = winnerCompId ?? "COMP-01",
-                            ["bids"] = resolvedBidNodes
-                        };
-
-                        tendersArr.Insert(0, newTenderObj);
-                        newTendersCount++;
-
-                        AddLog("Veritabanı Güncelleme", "SUCCESS",
-                            $"Yeni resmi DSİ ihalesi eklendi: İKN {rec.Ikn} — {rec.Title} ({rec.RegionId} / {subeName}, YM: {rec.ApproxCost:N2} TL)",
-                            rec.Ikn);
-                    }
-                    else if (existingTender != null)
-                    {
-                        if (existingTender["subeId"] == null)
-                        {
-                            var (subeId, subeName) = MapIdareAndTitleToDsiBranch(rec.AuthorityName, rec.Title, rec.RegionId);
-                            existingTender["subeId"] = subeId;
-                            existingTender["subeName"] = subeName;
-                        }
-                        if (!string.IsNullOrWhiteSpace(rec.OfficialSourceUrl))
-                        {
-                            existingTender["officialSourceUrl"] = rec.OfficialSourceUrl;
-                        }
-                        existingTender["lastVerifiedAt"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-                        updatedTendersCount++;
-                    }
+                    AddLog("Veritabanı Güncelleme", "SUCCESS",
+                        isWebFind
+                            ? $"İnternet aramasında bulunan ihale inceleme bekleyenlere eklendi (hesaplara girmez): İKN {rec.Ikn} — {rec.Title}"
+                            : $"EKAP sayfasından yeni ihale eklendi: İKN {rec.Ikn} — {rec.Title} ({rec.RegionId}, yaklaşık maliyet: {(rec.ApproxCost > 0 ? rec.ApproxCost.ToString("N2", TrCulture) + " TL" : "bilinmiyor")})",
+                        rec.Ikn);
                 }
 
                 if (newTendersCount > 0 || newCompetitorsCount > 0 || updatedTendersCount > 0)
                 {
-                    var meta = root["metadata"]?.AsObject() ?? new JsonObject();
-                    meta["version"] = "2.5.0";
-                    meta["officialSourcesOnly"] = true;
-                    meta["officialCompetitorCount"] = competitorsArr.Count;
-                    meta["officialTenderCount"] = tendersArr.Count;
-                    meta["dsiDiscoveredCompetitorCount"] = competitorsArr.Count(c => c?["discoveredFromDsi"]?.GetValue<bool>() == true);
+                    var meta = root["metadata"]!.AsObject();
                     meta["lastUpdated"] = DateTime.UtcNow.ToString("o");
                     meta["lastOfficialSync"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-                    root["metadata"] = meta;
 
                     string updatedJson = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
                     await File.WriteAllTextAsync(_dbFilePath, updatedJson, Utf8NoBom);
-
-                    using var sha = SHA256.Create();
-                    byte[] hashBytes = sha.ComputeHash(Utf8NoBom.GetBytes(updatedJson));
-                    string hex = Convert.ToHexString(hashBytes).ToUpperInvariant();
+                    string hex = Convert.ToHexString(SHA256.HashData(Utf8NoBom.GetBytes(updatedJson)));
                     await File.WriteAllTextAsync(_dbFilePath + ".sha256", hex, Utf8NoBom);
                 }
 
@@ -1852,182 +1726,111 @@ namespace DSIIhaleZekasi
             }
         }
 
+        private static JsonNode? KnownOrNull(double value) => value > 0 ? JsonValue.Create(Math.Round(value, 2)) : null;
+
+        private static JsonNode? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : JsonValue.Create(value);
+
+        // Kayıtlı ihalede yalnızca boş olan alanları EKAP sayfasında yazan değerle doldurur; dolu alanlara dokunmaz.
+        private static bool FillUnknownFieldsFromOfficialPage(JsonObject tender, ParsedOfficialTender rec)
+        {
+            if (rec.OfficialSourceType == "DSI_WEB_SEARCH") return false;
+
+            bool changed = false;
+            void Fill(string key, double value)
+            {
+                if (value <= 0 || tender[key] != null) return;
+                tender[key] = Math.Round(value, 2);
+                changed = true;
+            }
+
+            Fill("approxCost", rec.ApproxCost);
+            Fill("reportedBoundaryValue", rec.BoundaryValue);
+            Fill("highestBid", rec.HighestBid);
+            Fill("lowestBid", rec.LowestBid);
+            if (rec.NCoeff.HasValue) Fill("nCoeff", rec.NCoeff.Value);
+
+            if (tender["officialSourceUrl"] == null && !string.IsNullOrWhiteSpace(rec.OfficialSourceUrl))
+            {
+                tender["officialSourceUrl"] = rec.OfficialSourceUrl;
+                changed = true;
+            }
+            return changed;
+        }
+
+        // Yalnızca tam ad eşleşmesini kabul eder; benzer adlı iki firmanın kayıtlarını karıştırmaz.
         private string ResolveOrCreateCompetitor(
             JsonArray competitorsArr,
             string rawCompanyName,
             ParsedOfficialTender tender,
-            double bidAmount,
-            bool isWinner,
             ref int newCompetitorsCount)
         {
             string cleanName = CleanCompanyName(rawCompanyName);
-            string firstToken = GetPrimaryKeywords(cleanName);
+            string key = NormalizeCompanyName(cleanName);
+            string? subeId = MapIdareAndTitleToDsiBranch(tender.AuthorityName, tender.Title, tender.RegionId)?.SubeId;
 
-            foreach (JsonNode? node in competitorsArr)
+            foreach (var comp in competitorsArr.OfType<JsonObject>())
             {
-                if (node is not JsonObject comp) continue;
-                string existingName = comp["name"]?.GetValue<string>() ?? "";
-                string existingShort = comp["shortName"]?.GetValue<string>() ?? "";
-
-                if (!string.IsNullOrWhiteSpace(firstToken) && firstToken.Length >= 4 &&
-                    (existingName.Contains(firstToken, StringComparison.OrdinalIgnoreCase) ||
-                     existingShort.Contains(firstToken, StringComparison.OrdinalIgnoreCase)))
+                if (NormalizeCompanyName(comp["name"]?.GetValue<string>()) != key &&
+                    NormalizeCompanyName(comp["shortName"]?.GetValue<string>()) != key)
                 {
-                    if (tender.OfficialSourceType == "DSI_WEB_SEARCH")
-                    {
-                        comp["discoveredFromDsi"] = true;
-                        comp["dsiSourceUrl"] = tender.DsiSourceUrl;
-                        comp["dsiProjectTitle"] = tender.DsiProjectTitle;
-                        comp["webSearchSource"] = tender.WebSearchSource;
-                    }
-                    // Bölgesel kırılım listesinde bu bölge yoksa ekle
-                    EnsureCompetitorHasRegion(comp, tender, bidAmount, isWinner);
-                    return comp["id"]?.GetValue<string>() ?? "COMP-01";
+                    continue;
                 }
+                AddUnique(comp, "primaryRegions", tender.RegionId);
+                if (subeId != null) AddUnique(comp, "primaryBranches", subeId);
+                return comp["id"]!.GetValue<string>();
             }
 
-            // Yeni Resmi Rakip Müteahhit Kaydı Oluştur
+            var usedIds = competitorsArr.Select(c => c?["id"]?.GetValue<string>()).ToHashSet();
             int nextIndex = competitorsArr.Count + 1;
+            while (usedIds.Contains($"COMP-{nextIndex:D2}")) nextIndex++;
             string newCompId = $"COMP-{nextIndex:D2}";
             string shortName = BuildShortCompanyName(cleanName);
-            var (subeId, subeName) = MapIdareAndTitleToDsiBranch(tender.AuthorityName, tender.Title, tender.RegionId);
 
-            double discPct = tender.ApproxCost > 0 && bidAmount > 0
-                ? Math.Round(((tender.ApproxCost - bidAmount) / tender.ApproxCost) * 100.0, 2)
-                : 24.50;
-            discPct = Math.Clamp(discPct, 2.0, 45.0);
-
-            string city = GuessCityFromRegionOrTitle(tender.RegionId, tender.Title);
-            bool fromDsiWeb = tender.OfficialSourceType == "DSI_WEB_SEARCH";
-
-            var newComp = new JsonObject
+            competitorsArr.Add(new JsonObject
             {
                 ["id"] = newCompId,
                 ["name"] = cleanName,
                 ["shortName"] = shortName,
-                ["taxId"] = $"EKAP-İKN-{tender.Ikn.Replace("/", "")}",
-                ["hqCity"] = city,
+                ["hqCity"] = null,
                 ["primaryRegions"] = new JsonArray(tender.RegionId),
-                ["primaryBranches"] = new JsonArray(subeId),
+                ["primaryBranches"] = subeId == null ? new JsonArray() : new JsonArray(subeId),
                 ["workGroups"] = new JsonArray(tender.WorkGroup),
-                ["maxTenderCapacityTL"] = Math.Max(450000000, Math.Round(tender.ApproxCost * 2.5, 0)),
-                ["activeProjectCount"] = isWinner ? 2 : 1,
-                ["capacitySaturationPct"] = isWinner ? 65 : 40,
-                ["avgDiscountPct"] = discPct,
-                ["stdDevDiscountPct"] = 2.85,
-                ["boundaryHunterScore"] = 0.80,
-                ["fduCompetenceScore"] = 84,
-                ["jvPartners"] = new JsonArray(),
-                ["verified"] = true,
                 ["officialSourceType"] = tender.OfficialSourceType,
                 ["officialSourceUrl"] = tender.OfficialSourceUrl,
                 ["verificationSource"] = tender.VerificationSource,
-                ["website"] = "",
-                ["websiteOwner"] = "",
-                ["partnerWebsites"] = new JsonArray(),
-                ["discoveredFromDsi"] = fromDsiWeb,
-                ["dsiSourceUrl"] = tender.DsiSourceUrl,
-                ["dsiProjectTitle"] = tender.DsiProjectTitle,
-                ["webSearchSource"] = tender.WebSearchSource,
                 ["syncedAutomatically"] = true,
-                ["regionalBreakdown"] = new JsonArray
-                {
-                    new JsonObject
-                    {
-                        ["regionId"] = tender.RegionId,
-                        ["subeId"] = subeId,
-                        ["subeName"] = subeName,
-                        ["role"] = fromDsiWeb
-                            ? "DSİ Bölge Web Keşfi + İnternet Doğrulamalı Yüklenici"
-                            : (isWinner ? "Bölge Aktif Yüklenicisi (Canlı EKAP Senkronizasyonu)" : "Bölge İsteklisi (Canlı KİK Karar Senkronizasyonu)"),
-                        ["tenderCount"] = 1,
-                        ["winCount"] = isWinner ? 1 : 0,
-                        ["avgDiscountPct"] = discPct,
-                        ["totalContractVolume"] = Math.Round(bidAmount, 2),
-                        ["lastTenderIkn"] = tender.Ikn,
-                        ["lastProjectTitle"] = tender.Title,
-                        ["officialRef"] = fromDsiWeb
-                            ? $"DSİ Bölge Sayfası + İKN {tender.Ikn}"
-                            : (tender.KikDecisionNo != "EKAP-SONUC"
-                                ? $"KİK Kararı {tender.KikDecisionNo} & İKN {tender.Ikn}"
-                                : $"EKAP Sonuç İlanı İKN {tender.Ikn}")
-                    }
-                },
-                ["signals"] = new JsonArray
-                {
-                    new JsonObject
-                    {
-                        ["id"] = $"SIG-SYNC-{nextIndex}",
-                        ["date"] = tender.DateIso,
-                        ["type"] = isWinner ? "NEW_TENDER_WON" : "REGIONAL_MOBILIZATION",
-                        ["regionId"] = tender.RegionId,
-                        ["officialSourceType"] = tender.OfficialSourceType,
-                        ["description"] = bidAmount > 0
-                            ? (isWinner
-                                ? $"İKN: {tender.Ikn} — {tender.Title} ({tender.AuthorityName}) ihalesinde {bidAmount:N2} TL bedelle yüklenici olarak kaydedildi."
-                                : $"İKN: {tender.Ikn} — {tender.Title} ({tender.AuthorityName}) ihalesine {bidAmount:N2} TL teklif sundu ({tender.KikDecisionNo}).")
-                            : $"DSİ Bölge duyurusu ({tender.DsiSourceUrl}) ve internet doğrulamasıyla İKN {tender.Ikn} yüklenicisi olarak eklendi.",
-                        ["source"] = tender.VerificationSource,
-                        ["verified"] = true
-                    }
-                }
-            };
-
-            competitorsArr.Add(newComp);
+                ["signals"] = new JsonArray()
+            });
             newCompetitorsCount++;
 
-            AddLog("Yeni Rakip Keşfi", "SUCCESS",
-                $"Resmi KİK/EKAP kaydından yeni müteahhit firma eklendi: {shortName} ({newCompId} — {tender.RegionId}, İKN: {tender.Ikn})",
+            AddLog("Yeni Rakip Kaydı", "SUCCESS",
+                $"EKAP sayfasında adı geçen firma eklendi: {shortName} ({newCompId}, İKN: {tender.Ikn})",
                 tender.Ikn);
 
             return newCompId;
         }
 
-        private static void EnsureCompetitorHasRegion(JsonObject comp, ParsedOfficialTender tender, double bidAmount, bool isWinner)
+        private static void AddUnique(JsonObject comp, string key, string value)
         {
-            var (subeId, subeName) = MapIdareAndTitleToDsiBranch(tender.AuthorityName, tender.Title, tender.RegionId);
-
-            var primaryRegions = comp["primaryRegions"]?.AsArray();
-            if (primaryRegions != null && !primaryRegions.Any(r => string.Equals(r?.GetValue<string>(), tender.RegionId, StringComparison.OrdinalIgnoreCase)))
+            if (comp[key] is not JsonArray arr)
             {
-                primaryRegions.Add(tender.RegionId);
+                arr = new JsonArray();
+                comp[key] = arr;
             }
+            if (!arr.Any(v => string.Equals(v?.GetValue<string>(), value, StringComparison.OrdinalIgnoreCase)))
+                arr.Add(value);
+        }
 
-            var primaryBranches = comp["primaryBranches"]?.AsArray();
-            if (primaryBranches != null && !primaryBranches.Any(b => string.Equals(b?.GetValue<string>(), subeId, StringComparison.OrdinalIgnoreCase)))
-            {
-                primaryBranches.Add(subeId);
-            }
-
-            var breakdown = comp["regionalBreakdown"]?.AsArray();
-            if (breakdown == null)
-            {
-                breakdown = new JsonArray();
-                comp["regionalBreakdown"] = breakdown;
-            }
-
-            bool hasRegion = breakdown.Any(b => string.Equals(b?["regionId"]?.GetValue<string>(), tender.RegionId, StringComparison.OrdinalIgnoreCase));
-            if (!hasRegion)
-            {
-                double discPct = tender.ApproxCost > 0 && bidAmount > 0
-                    ? Math.Round(((tender.ApproxCost - bidAmount) / tender.ApproxCost) * 100.0, 2)
-                    : 25.0;
-
-                breakdown.Add(new JsonObject
-                {
-                    ["regionId"] = tender.RegionId,
-                    ["subeId"] = subeId,
-                    ["subeName"] = subeName,
-                    ["role"] = isWinner ? "Bölge Yüklenicisi" : "Bölge İsteklisi",
-                    ["tenderCount"] = 1,
-                    ["winCount"] = isWinner ? 1 : 0,
-                    ["avgDiscountPct"] = Math.Clamp(discPct, 1.0, 45.0),
-                    ["totalContractVolume"] = Math.Round(bidAmount, 2),
-                    ["lastTenderIkn"] = tender.Ikn,
-                    ["lastProjectTitle"] = tender.Title,
-                    ["officialRef"] = $"İKN {tender.Ikn} ({tender.KikDecisionNo})"
-                });
-            }
+        private static string NormalizeCompanyName(string? name)
+        {
+            string u = Regex.Replace((name ?? "").ToUpper(TrCulture), @"[^\p{L}\p{N}]+", " ").Trim();
+            u = Regex.Replace(u, @"\b(ANONİM ŞİRKETİ|ANONİM ŞTİ|A Ş)(?!\p{L})", "AŞ");
+            u = Regex.Replace(u, @"\bLİMİTED ŞİRKETİ(?!\p{L})", "LTD ŞTİ");
+            u = Regex.Replace(u, @"\bİNŞ(?!\p{L})", "İNŞAAT");
+            u = Regex.Replace(u, @"\bTAAH(?!\p{L})", "TAAHHÜT");
+            u = Regex.Replace(u, @"\bSAN(?!\p{L})", "SANAYİ");
+            u = Regex.Replace(u, @"\bTİC(?!\p{L})", "TİCARET");
+            return Regex.Replace(u, @"\bVE ", "");
         }
 
         // =====================================================================
@@ -2066,7 +1869,7 @@ namespace DSIIhaleZekasi
                 foreach (Match m in matches)
                 {
                     double val = ParseTrNumber(m.Groups[1].Value);
-                    if (val > 100000 && val != 100000000 && val != 110000000 && val != 90000000)
+                    if (val > 100000 && !IsTebligExampleAmount(val))
                         return val;
                 }
             }
@@ -2081,14 +1884,18 @@ namespace DSIIhaleZekasi
             return double.TryParse(cleaned, NumberStyles.Any, CultureInfo.InvariantCulture, out double v) ? v : 0;
         }
 
-        private static string ConvertTrDateToIso(string trDate, string fallbackTrDate = "")
+        private static string? ConvertTrDateToIso(string trDate) =>
+            DateTime.TryParseExact(trDate, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt)
+                ? dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : null;
+
+        // N katsayısı ihale dokümanında yazar; sayfada geçmiyorsa bilinmiyor sayılır.
+        private static double? ExtractNCoefficient(string text)
         {
-            string candidate = !string.IsNullOrWhiteSpace(trDate) ? trDate : fallbackTrDate;
-            if (DateTime.TryParseExact(candidate, "dd.MM.yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
-            {
-                return dt.ToString("yyyy-MM-dd");
-            }
-            return DateTime.Now.ToString("yyyy-MM-dd");
+            var m = Regex.Match(text, @"(?:\(N\)|\bN\s*katsayısı|sınır\s+değer\s+(?:tespit\s+)?katsayısı)[^0-9]{0,30}(1[,\.][0-9]{1,2})(?![0-9\.])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (!m.Success) return null;
+            double n = double.Parse(m.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture);
+            return n is >= 1.0 and <= 1.2 ? n : null;
         }
 
         private sealed record DsiBranchDef(
@@ -2225,37 +2032,37 @@ namespace DSIIhaleZekasi
                 return $"DSI-{rNum:D2}";
             }
 
-            if (combined.Contains("BURSA") || combined.Contains("KOCAELİ") || combined.Contains("YALOVA")) return "DSI-01";
-            if (combined.Contains("İZMİR") || combined.Contains("MANİSA") || combined.Contains("UŞAK")) return "DSI-02";
-            if (combined.Contains("ESKİŞEHİR") || combined.Contains("SAKARYA") || combined.Contains("BİLECİK") || combined.Contains("KÜTAHYA")) return "DSI-03";
-            if (combined.Contains("KONYA") || combined.Contains("AKSARAY") || combined.Contains("KARAMAN") || combined.Contains("NİĞDE")) return "DSI-04";
-            if (combined.Contains("ANKARA") || combined.Contains("ÇANKIRI") || combined.Contains("BOLU") || combined.Contains("DÜZCE") || combined.Contains("KIRIKKALE")) return "DSI-05";
-            if (combined.Contains("ADANA") || combined.Contains("MERSİN") || combined.Contains("OSMANİYE") || combined.Contains("HATAY")) return "DSI-06";
-            if (combined.Contains("SAMSUN") || combined.Contains("ORDU") || combined.Contains("AMASYA") || combined.Contains("TOKAT") || combined.Contains("SİNOP")) return "DSI-07";
-            if (combined.Contains("ERZURUM") || combined.Contains("AĞRI") || combined.Contains("ERZİNCAN") || combined.Contains("BAYBURT")) return "DSI-08";
-            if (combined.Contains("ELAZIĞ") || combined.Contains("TUNCELİ") || combined.Contains("MALATYA") || combined.Contains("BİNGÖL")) return "DSI-09";
-            if (combined.Contains("DİYARBAKIR") || combined.Contains("MARDİN") || combined.Contains("BATMAN") || combined.Contains("SİİRT") || combined.Contains("ŞIRNAK")) return "DSI-10";
-            if (combined.Contains("EDİRNE") || combined.Contains("KIRKLARELİ") || combined.Contains("TEKİRDAĞ")) return "DSI-11";
-            if (combined.Contains("KAYSERİ") || combined.Contains("NEVŞEHİR") || combined.Contains("YOZGAT") || combined.Contains("KIRŞEHİR")) return "DSI-12";
-            if (combined.Contains("ANTALYA") || combined.Contains("ALANYA") || combined.Contains("MANAVGAT") || combined.Contains("KUMLUCA")) return "DSI-13";
-            if (combined.Contains("İSTANBUL") || combined.Contains("BEYKOZ")) return "DSI-14";
-            if (combined.Contains("ŞANLIURFA") || combined.Contains("VİRANŞEHİR") || combined.Contains("SURUÇ")) return "DSI-15";
-            if (combined.Contains("ILISU") || combined.Contains("ATATÜRK BARAJI")) return "DSI-16";
-            if (combined.Contains("VAN") || combined.Contains("MUŞ") || combined.Contains("BİTLİS") || combined.Contains("HAKKARİ")) return "DSI-17";
-            if (combined.Contains("ISPARTA") || combined.Contains("BURDUR") || combined.Contains("AFYON")) return "DSI-18";
-            if (combined.Contains("SİVAS")) return "DSI-19";
-            if (combined.Contains("KAHRAMANMARAŞ") || combined.Contains("GAZİANTEP") || combined.Contains("ADIYAMAN") || combined.Contains("KİLİS")) return "DSI-20";
-            if (combined.Contains("AYDIN") || combined.Contains("DENİZLİ") || combined.Contains("MUĞLA")) return "DSI-21";
-            if (combined.Contains("TRABZON") || combined.Contains("RİZE") || combined.Contains("GİRESUN") || combined.Contains("GÜMÜŞHANE")) return "DSI-22";
-            if (combined.Contains("KASTAMONU") || combined.Contains("ZONGULDAK") || combined.Contains("KARABÜK") || combined.Contains("BARTIN")) return "DSI-23";
-            if (combined.Contains("KARS") || combined.Contains("ARDAHAN") || combined.Contains("IĞDIR")) return "DSI-24";
-            if (combined.Contains("BALIKESİR") || combined.Contains("ÇANAKKALE")) return "DSI-25";
-            if (combined.Contains("ARTVİN") || combined.Contains("YUSUFELİ") || combined.Contains("ÇORUH")) return "DSI-26";
+            if (ContainsPlace(combined, "BURSA") || ContainsPlace(combined, "KOCAELİ") || ContainsPlace(combined, "YALOVA")) return "DSI-01";
+            if (ContainsPlace(combined, "İZMİR") || ContainsPlace(combined, "MANİSA") || ContainsPlace(combined, "UŞAK")) return "DSI-02";
+            if (ContainsPlace(combined, "ESKİŞEHİR") || ContainsPlace(combined, "SAKARYA") || ContainsPlace(combined, "BİLECİK") || ContainsPlace(combined, "KÜTAHYA")) return "DSI-03";
+            if (ContainsPlace(combined, "KONYA") || ContainsPlace(combined, "AKSARAY") || ContainsPlace(combined, "KARAMAN") || ContainsPlace(combined, "NİĞDE")) return "DSI-04";
+            if (ContainsPlace(combined, "ANKARA") || ContainsPlace(combined, "ÇANKIRI") || ContainsPlace(combined, "BOLU") || ContainsPlace(combined, "DÜZCE") || ContainsPlace(combined, "KIRIKKALE")) return "DSI-05";
+            if (ContainsPlace(combined, "ADANA") || ContainsPlace(combined, "MERSİN") || ContainsPlace(combined, "OSMANİYE") || ContainsPlace(combined, "HATAY")) return "DSI-06";
+            if (ContainsPlace(combined, "SAMSUN") || ContainsPlace(combined, "ORDU") || ContainsPlace(combined, "AMASYA") || ContainsPlace(combined, "TOKAT") || ContainsPlace(combined, "SİNOP")) return "DSI-07";
+            if (ContainsPlace(combined, "ERZURUM") || ContainsPlace(combined, "AĞRI") || ContainsPlace(combined, "ERZİNCAN") || ContainsPlace(combined, "BAYBURT")) return "DSI-08";
+            if (ContainsPlace(combined, "ELAZIĞ") || ContainsPlace(combined, "TUNCELİ") || ContainsPlace(combined, "MALATYA") || ContainsPlace(combined, "BİNGÖL")) return "DSI-09";
+            if (ContainsPlace(combined, "DİYARBAKIR") || ContainsPlace(combined, "MARDİN") || ContainsPlace(combined, "BATMAN") || ContainsPlace(combined, "SİİRT") || ContainsPlace(combined, "ŞIRNAK")) return "DSI-10";
+            if (ContainsPlace(combined, "EDİRNE") || ContainsPlace(combined, "KIRKLARELİ") || ContainsPlace(combined, "TEKİRDAĞ")) return "DSI-11";
+            if (ContainsPlace(combined, "KAYSERİ") || ContainsPlace(combined, "NEVŞEHİR") || ContainsPlace(combined, "YOZGAT") || ContainsPlace(combined, "KIRŞEHİR")) return "DSI-12";
+            if (ContainsPlace(combined, "ANTALYA") || ContainsPlace(combined, "ALANYA") || ContainsPlace(combined, "MANAVGAT") || ContainsPlace(combined, "KUMLUCA")) return "DSI-13";
+            if (ContainsPlace(combined, "İSTANBUL") || ContainsPlace(combined, "BEYKOZ")) return "DSI-14";
+            if (ContainsPlace(combined, "ŞANLIURFA") || ContainsPlace(combined, "VİRANŞEHİR") || ContainsPlace(combined, "SURUÇ")) return "DSI-15";
+            if (ContainsPlace(combined, "ILISU") || ContainsPlace(combined, "ATATÜRK BARAJI")) return "DSI-16";
+            if (ContainsPlace(combined, "VAN") || ContainsPlace(combined, "MUŞ") || ContainsPlace(combined, "BİTLİS") || ContainsPlace(combined, "HAKKARİ")) return "DSI-17";
+            if (ContainsPlace(combined, "ISPARTA") || ContainsPlace(combined, "BURDUR") || ContainsPlace(combined, "AFYON")) return "DSI-18";
+            if (ContainsPlace(combined, "SİVAS")) return "DSI-19";
+            if (ContainsPlace(combined, "KAHRAMANMARAŞ") || ContainsPlace(combined, "GAZİANTEP") || ContainsPlace(combined, "ADIYAMAN") || ContainsPlace(combined, "KİLİS")) return "DSI-20";
+            if (ContainsPlace(combined, "AYDIN") || ContainsPlace(combined, "DENİZLİ") || ContainsPlace(combined, "MUĞLA")) return "DSI-21";
+            if (ContainsPlace(combined, "TRABZON") || ContainsPlace(combined, "RİZE") || ContainsPlace(combined, "GİRESUN") || ContainsPlace(combined, "GÜMÜŞHANE")) return "DSI-22";
+            if (ContainsPlace(combined, "KASTAMONU") || ContainsPlace(combined, "ZONGULDAK") || ContainsPlace(combined, "KARABÜK") || ContainsPlace(combined, "BARTIN")) return "DSI-23";
+            if (ContainsPlace(combined, "KARS") || ContainsPlace(combined, "ARDAHAN") || ContainsPlace(combined, "IĞDIR")) return "DSI-24";
+            if (ContainsPlace(combined, "BALIKESİR") || ContainsPlace(combined, "ÇANAKKALE")) return "DSI-25";
+            if (ContainsPlace(combined, "ARTVİN") || ContainsPlace(combined, "YUSUFELİ") || ContainsPlace(combined, "ÇORUH")) return "DSI-26";
 
             return "DSI-GM";
         }
 
-        private static (string SubeId, string SubeName) MapIdareAndTitleToDsiBranch(string idare, string title, string regionId)
+        private static (string SubeId, string SubeName)? MapIdareAndTitleToDsiBranch(string idare, string title, string regionId)
         {
             string combined = (idare + " " + title).ToUpper(TrCulture);
 
@@ -2279,27 +2086,23 @@ namespace DSIIhaleZekasi
                     return ("DSI-GM-BARAJ", "DSİ Genel Müdürlüğü Barajlar ve HES Dairesi Başkanlığı");
             }
 
-            // 3. Önce bölge içindeki şubelerde il/ilçe/proje anahtar kelimesi ara, yoksa tüm şubelerde ara
+            // 3. Bölgenin kendi şubelerinde il/ilçe/proje adını ara. Bulunamazsa şube bilinmiyor.
             var regionMatch = RealDsiBranches
                 .Where(b => b.RegionId.Equals(regionId, StringComparison.OrdinalIgnoreCase))
-                .FirstOrDefault(b => b.Keywords.Any(k => combined.Contains(k, StringComparison.Ordinal)));
-            if (regionMatch != null) return (regionMatch.SubeId, regionMatch.SubeName);
-
-            var globalMatch = RealDsiBranches
-                .FirstOrDefault(b => b.Keywords.Any(k => combined.Contains(k, StringComparison.Ordinal)));
-            if (globalMatch != null) return (globalMatch.SubeId, globalMatch.SubeName);
-
-            // 4. Bölgenin varsayılan gerçek ana şubesi (asla sahte DSI-XX-MERKEZ üretme)
-            var defaultBranch = RealDsiBranches.FirstOrDefault(b => b.RegionId.Equals(regionId, StringComparison.OrdinalIgnoreCase))
-                                ?? RealDsiBranches.First(b => b.SubeId == "DSI-GM-BARAJ");
-            return (defaultBranch.SubeId, defaultBranch.SubeName);
+                .FirstOrDefault(b => b.Keywords.Any(k => ContainsPlace(combined, k)));
+            return regionMatch == null ? null : (regionMatch.SubeId, regionMatch.SubeName);
         }
+
+        // "VAN", "ORDU" gibi kısa adların başka kelimelerin içinde eşleşmesini önler.
+        private static bool ContainsPlace(string upperText, string place) =>
+            Regex.IsMatch(upperText, @"(?<!\p{L})" + Regex.Escape(place) + (place.Length <= 5 ? @"(?!\p{L})" : ""), RegexOptions.CultureInvariant);
 
         private static string DetermineDsiWorkGroup(string title)
         {
             string u = title.ToUpper(new CultureInfo("tr-TR"));
             if (u.Contains("İSALE") || u.Contains("İÇMESUYU") || u.Contains("ARITMA")) return "A/IV";
-            if (u.Contains("BARAJ") || u.Contains("GÖLET") && !u.Contains("SULAMA")) return "A/I";
+            if (u.Contains("SULAMA") || u.Contains("TAŞKIN") || u.Contains("ISLAH")) return "A/III";
+            if (u.Contains("BARAJ") || u.Contains("GÖLET")) return "A/I";
             if (u.Contains("BİNA") || u.Contains("İSTASYON") || u.Contains("TESİS")) return "B/III";
             return "A/III";
         }
@@ -2335,13 +2138,6 @@ namespace DSIIhaleZekasi
                 return $"{p1} & {p2} İş Ort.";
             }
             return string.Join(" ", fullName.Split(' ').Take(4));
-        }
-
-        private static string GetPrimaryKeywords(string companyName)
-        {
-            if (string.IsNullOrWhiteSpace(companyName)) return "";
-            string[] tokens = companyName.Split(new[] { ' ', '-', '&', '.' }, StringSplitOptions.RemoveEmptyEntries);
-            return tokens.FirstOrDefault(t => t.Length >= 4) ?? "";
         }
 
         private static string GuessCityFromRegionOrTitle(string regionId, string title)
@@ -2521,26 +2317,25 @@ namespace DSIIhaleZekasi
             catch { }
         }
 
+        // Tutarlarda 0, diğer alanlarda null veya boş metin "bilinmiyor" demektir.
         private sealed class ParsedOfficialTender
         {
             public string Ikn { get; set; } = "";
             public string KikDecisionNo { get; set; } = "";
-            public string DecisionDate { get; set; } = "";
             public string Title { get; set; } = "";
             public string AuthorityName { get; set; } = "";
             public string RegionId { get; set; } = "DSI-GM";
             public string WorkGroup { get; set; } = "A/III";
-            public string DateIso { get; set; } = "";
+            public string? DateIso { get; set; }
             public double ApproxCost { get; set; }
-            public double NCoeff { get; set; } = 1.20;
+            public double? NCoeff { get; set; }
             public double BoundaryValue { get; set; }
             public double HighestBid { get; set; }
-            public string OfficialSourceType { get; set; } = "KIK_KARAR";
+            public double LowestBid { get; set; }
+            public string OfficialSourceType { get; set; } = "KIK_KURUL_KARARI";
             public string OfficialSourceUrl { get; set; } = "";
             public string VerificationSource { get; set; } = "";
-            public string DsiSourceUrl { get; set; } = "";
-            public string DsiProjectTitle { get; set; } = "";
-            public string WebSearchSource { get; set; } = "";
+            public string Note { get; set; } = "";
             public List<ParsedBidItem> Bids { get; set; } = new();
         }
 

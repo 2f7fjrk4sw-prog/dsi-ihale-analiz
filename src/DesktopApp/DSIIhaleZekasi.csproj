@@ -9,7 +9,7 @@
     <AssemblyName>DSIIhaleZekasi</AssemblyName>
     <Product>DSİ İhale Zekası — KİK Rakip Davranış ve Sınır Değer Öngörü Sistemi</Product>
     <Company>DSİ Müteahhit Karar Destek Sistemleri</Company>
-    <Version>1.0.0</Version>
+    <Version>2.7.0</Version>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
