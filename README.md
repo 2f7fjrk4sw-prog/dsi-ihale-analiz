@@ -1,4 +1,4 @@
-# DSİ İhale Zekası (v2.9.0)
+# DSİ İhale Zekası (v2.10.0)
 
 DSİ yapım ihalelerine teklif hazırlayan firmalar için Windows masaüstü programı. Geçmiş ihaleleri ve teklifleri kaydeder, sınır değeri Kamu İhale Genel Tebliği 45.1.1'e göre hesaplar, yeni bir ihale için tahmini sınır değer aralığı ve teklif seçenekleri gösterir.
 

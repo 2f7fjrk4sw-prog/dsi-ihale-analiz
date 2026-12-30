@@ -334,6 +334,10 @@ const MIN_RECORDS_FOR_ESTIMATE = 3;
 
 /** Simülasyonun yalnız bir iş grubuna dayanması için gereken en az tam teklif listesi. */
 const MIN_LISTS_FOR_GROUP_MODEL = 10;
+// Simülasyonda bir teklif listesinin ağırlığı bu kadar ayda yarıya iner.
+const LIST_HALF_LIFE_MONTHS = 6;
+// Ağırlıklar birkaç ihalede toplanmasın: etkin liste sayısı bunun altına inerse yarılanma süresi uzatılır.
+const MIN_EFFECTIVE_LISTS = 30;
 
 /** Firma durum bilgilerinin (şantiye, sözleşme vb.) hesaba katıldığı süre. */
 const SIGNAL_VALID_MONTHS = 12;
@@ -869,9 +873,29 @@ class RegionalAnalysisEngine {
  */
 class BidMarketModel {
   /**
+   * Yakın tarihli listelere daha çok ağırlık verir (0,5^(ay / yarılanma süresi)).
+   * Tarihi olmayan liste en eski liste kadar sayılır.
+   */
+  static recencyWeights(dates) {
+    const months = dates.map(d => new Date(d || NaN).getTime() / (30.44 * 86400000));
+    const known = months.filter(Number.isFinite);
+    const equal = { weights: dates.map(() => 1), effectiveCount: dates.length, halfLifeMonths: null };
+    if (dates.length <= MIN_EFFECTIVE_LISTS || known.length === 0) return equal;
+    const newest = known.reduce((a, b) => Math.max(a, b));
+    const oldest = known.reduce((a, b) => Math.min(a, b));
+    for (let halfLife = LIST_HALF_LIFE_MONTHS; halfLife <= 120; halfLife *= 1.25) {
+      const weights = months.map(m => 0.5 ** ((newest - (Number.isFinite(m) ? m : oldest)) / halfLife));
+      const total = weights.reduce((a, b) => a + b, 0);
+      const effectiveCount = total ** 2 / weights.reduce((a, b) => a + b * b, 0);
+      if (effectiveCount >= MIN_EFFECTIVE_LISTS) return { weights, effectiveCount, halfLifeMonths: halfLife };
+    }
+    return equal;
+  }
+
+  /**
    * İş grubu verilirse ve o grupta yeterli liste varsa yalnız o grubun ihaleleri kullanılır.
    * Teklif sayısı verilirse ortalama indirim o sayıya göre düzeltilir: listelerde teklif sayısı
-   * arttıkça indirim büyüyor. İlişki listelerden en küçük karelerle bulunur (ortalama = a + b·ln(n)).
+   * arttıkça indirim büyüyor. İlişki listelerden ağırlıklı en küçük karelerle bulunur (ortalama = a + b·ln(n)).
    */
   static fromTenders(tenders, workGroup = null, expectedBidCount = null) {
     if (workGroup) {
@@ -886,25 +910,29 @@ class BidMarketModel {
         .filter(b => b >= 0.40 * ym && b <= 1.20 * ym)
         .map(b => ((ym - b) / ym) * 100);
       if (discounts.length < 2) continue;
-      lists.push({ mean: meanOrNull(discounts), std: sampleStd(discounts), bidCount: t.allBidAmounts.length });
+      lists.push({ date: t.date, discounts, mean: meanOrNull(discounts), std: sampleStd(discounts), bidCount: t.allBidAmounts.length });
     }
     if (lists.length < MIN_RECORDS_FOR_ESTIMATE) return null;
     const counts = lists.map(l => l.bidCount);
-    const averageDiscountPct = meanOrNull(lists.map(l => l.mean));
+    const { weights, effectiveCount, halfLifeMonths } = this.recencyWeights(lists.map(l => l.date));
+    const totalWeight = weights.reduce((a, b) => a + b, 0);
+    const weightedMean = f => lists.reduce((s, l, i) => s + weights[i] * f(l, i), 0) / totalWeight;
+
+    const averageDiscountPct = weightedMean(l => l.mean);
     let meanDiscountPct = averageDiscountPct;
-    let betweenTenderStd = sampleStd(lists.map(l => l.mean));
+    let betweenTenderStd = Math.sqrt(weightedMean(l => (l.mean - averageDiscountPct) ** 2) * effectiveCount / (effectiveCount - 1));
 
     const logs = counts.map(Math.log);
-    const logMean = meanOrNull(logs);
-    const logSpread = logs.reduce((s, x) => s + (x - logMean) ** 2, 0);
-    const adjusted = expectedBidCount > 0 && lists.length >= MIN_LISTS_FOR_GROUP_MODEL && logSpread > 0;
+    const logMean = weightedMean((l, i) => logs[i]);
+    const logSpread = weightedMean((l, i) => (logs[i] - logMean) ** 2);
+    const adjusted = expectedBidCount > 0 && lists.length >= MIN_LISTS_FOR_GROUP_MODEL && logSpread > 1e-9;
     if (adjusted) {
-      const slope = lists.reduce((s, l, i) => s + (logs[i] - logMean) * (l.mean - averageDiscountPct), 0) / logSpread;
+      const slope = weightedMean((l, i) => (logs[i] - logMean) * (l.mean - averageDiscountPct)) / logSpread;
       // Listelerde görülen teklif sayısı aralığının dışına uzatılmaz.
       const n = Math.min(Math.max(expectedBidCount, Math.min(...counts)), Math.max(...counts));
       const predict = x => averageDiscountPct + slope * (x - logMean);
       meanDiscountPct = predict(Math.log(n));
-      betweenTenderStd = Math.sqrt(lists.reduce((s, l, i) => s + (l.mean - predict(logs[i])) ** 2, 0) / (lists.length - 2));
+      betweenTenderStd = Math.sqrt(weightedMean((l, i) => (l.mean - predict(logs[i])) ** 2) * effectiveCount / (effectiveCount - 2));
     }
     return {
       tenderCount: lists.length,
@@ -913,7 +941,11 @@ class BidMarketModel {
       meanDiscountPct,
       adjustedForBidCount: adjusted ? expectedBidCount : null,
       betweenTenderStd,
-      withinTenderStd: Math.sqrt(meanOrNull(lists.map(l => l.std ** 2))),
+      withinTenderStd: Math.sqrt(weightedMean(l => l.std ** 2)),
+      // Tekliflerin kendi ihalesinin ortalamasından sapması, o ihalenin standart sapmasına bölünmüş.
+      // Dağılım çan eğrisi değil: yüksek teklifler daha uzağa yayılıyor.
+      bidDeviations: lists.flatMap(l => (l.std > 0 ? l.discounts.map(d => (d - l.mean) / l.std) : [])),
+      halfLifeMonths,
       minBidCount: Math.min(...counts),
       maxBidCount: Math.max(...counts)
     };
@@ -946,6 +978,12 @@ class MonteCarloTenderSimulator {
     // Bizim teklifimiz de listeye girer; rakip sayısı toplamdan bir eksiktir.
     const rivalCount = Math.max(named.length, Math.max(2, Math.round(Number(config.expectedBidCount || 20))) - 1);
 
+    // Tekliflerin ihale ortalamasından sapması gerçek listelerden çekilir.
+    const deviations = market.bidDeviations || [];
+    const randomDeviation = () => (deviations.length > 0
+      ? deviations[Math.floor(Math.random() * deviations.length)]
+      : this.randomNormal());
+
     const candidates = [];
     for (let d = 0; d <= 50.0001; d += 0.5) {
       candidates.push({ discountPct: d, bidAmount: baseYM * (1 - d / 100), winCount: 0, belowSdCount: 0 });
@@ -965,7 +1003,7 @@ class MonteCarloTenderSimulator {
         const own = i < named.length && named[i].isSufficient ? named[i] : null;
         const d = own
           ? this.randomNormal(own.expectedDiscountPct, own.expectedDiscountStd)
-          : this.randomNormal(tenderMean, market.withinTenderStd);
+          : tenderMean + market.withinTenderStd * randomDeviation();
         const amount = actualYM * (1 - Math.min(d, 90) / 100);
         rivals.push(amount);
         if (i < named.length) namedStats[i].bids.push(amount);
@@ -1211,7 +1249,7 @@ const OFFICIAL_SOURCE_TYPES = [
  */
 function createInitialVerifiedDatabase() {
   return {
-  "metadata": {"appName":"DSİ Yapım İhaleleri Teklif Analiz ve Sınır Değer Hesaplama Sistemi","version":"2.9.0","includeSecondarySources":true,"lastUpdated":"2026-12-31T00:00:00.000Z","lastOfficialSync":null},
+  "metadata": {"appName":"DSİ Yapım İhaleleri Teklif Analiz ve Sınır Değer Hesaplama Sistemi","version":"2.10.0","includeSecondarySources":true,"lastUpdated":"2026-12-31T00:00:00.000Z","lastOfficialSync":null},
   "competitors": [
     {"id":"COMP-01","name":"Mete Altyapı İnşaat Ticaret A.Ş. (& Güven Karaman İş Ortaklığı)","shortName":"Mete Altyapı İnşaat A.Ş.","hqCity":null,"workGroups":["A/III"],"primaryRegions":["DSI-01","DSI-20","DSI-12"],"officialSourceType":"KIK_KURUL_KARARI","verificationSource":"İhale kayıtları: 2024/1548525 (EKAP), 2023/1580956 (ikincil kaynak), 2023/1099327 (ikincil kaynak), 2023/716691 (ikincil kaynak)","signals":[],"primaryBranches":["DSI-01-11","DSI-20-201","DSI-01-12","DSI-12-122"],"website":"https://www.metealtyapi.com.tr","websiteOwner":"Mete Altyapı İnşaat Ticaret A.Ş.","partnerWebsites":[{"name":"Mete Altyapı İnşaat Ticaret A.Ş.","url":"https://www.metealtyapi.com.tr"}]},
     {"id":"COMP-02","name":"Ilgazlar İnşaat Tic. ve San. A.Ş. & SMH Grup Madencilik İnş. San. Tic. Ltd. Şti.","shortName":"Ilgazlar İnşaat & SMH Grup","hqCity":null,"workGroups":["A/III","A/I"],"primaryRegions":["DSI-20","DSI-11"],"officialSourceType":"IKINCIL_KAYNAK","verificationSource":"İhale kayıtları: 2023/1580956 (ikincil kaynak), 2023/1241906 (ikincil kaynak)","signals":[],"primaryBranches":["DSI-20-201","DSI-11-112"],"discoveredFromDsi":true,"dsiRegionId":"DSI-06","dsiSubeId":"DSI-06-62","dsiSubeName":"DSİ 62. Şube Müdürlüğü (Mersin)","dsiProjectTitle":"Mersin Sorgun Barajı Sulaması İkmali İnşaatı","dsiSourceUrl":"https://bolge06.dsi.gov.tr/Haber/Detay/18574","webSearchSource":"https://ekap.kik.gov.tr/EKAP/Ortak/IhaleArama/index.html","relatedIkn":"2024/256093","contractAmountTL":2633000000,"website":"","partnerWebsites":[]},
@@ -4395,7 +4433,7 @@ function createInitialVerifiedDatabase() {
 };
 }
 
-const DATABASE_VERSION = '2.9.0';
+const DATABASE_VERSION = '2.10.0';
 
 function firmNameKey(name) {
   return String(name || '').toLocaleUpperCase('tr-TR').replace(/[^\p{L}\d]+/gu, ' ').trim();

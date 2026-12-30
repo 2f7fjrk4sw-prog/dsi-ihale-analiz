@@ -72,12 +72,23 @@ N idari şartnamede yazar. Bütün teklifleri bilinen 796 DSİ ihalesinin 794'ü
 
 ### 4.3. Simülasyon (`MonteCarloTenderSimulator`)
 
-1. Teklif dağılımı bütün teklifleri bilinen ihalelerden alınır (`BidMarketModel`): aynı iş grubunda en az 10 liste varsa yalnız o grup, yoksa bütün listeler. Ortalama indirim beklenen teklif sayısına göre düzeltilir (ortalama = a + b·ln(n)); listelerde 3–6 teklifte ortalama %6, 26'dan çok teklifte %24 indirim var.
-2. Her denemede YM sapması, ihale düzeyi ve tek tek teklifler üretilir; sınır değer 4.1'deki formülle hesaplanır.
+1. Teklif dağılımı bütün teklifleri bilinen ihalelerden alınır (`BidMarketModel`): aynı iş grubunda en az 10 liste varsa yalnız o grup, yoksa bütün listeler. Ortalama indirim beklenen teklif sayısına göre düzeltilir (ortalama = a + b·ln(n)); listelerde 3–6 teklifte ortalama %6, 26 ve daha çok teklifte %25 indirim var. Yakın tarihli listeler daha çok sayılır: bir listenin ağırlığı 6 ayda yarıya iner. Etkin liste sayısı 30'un altına düşerse bu süre uzatılır; 30 veya daha az liste varsa ağırlık verilmez. Tarihi olmayan liste en eski liste kadar sayılır.
+2. Her denemede YM sapması, ihale düzeyi ve tek tek teklifler üretilir (tekliflerin ihale ortalamasından sapması gerçek listelerden çekilir; dağılım çan eğrisine uymuyor); sınır değer 4.1'deki formülle hesaplanır.
 3. Kullanıcının işaretlediği firmaların yeterli kaydı varsa kendi geçmişi, yoksa genel dağılım kullanılır.
 4. Sınır değerin altındaki teklifler elenmiş sayılır. Temkinli teklif: sınır değerin altında kalma riski en fazla %5. Önerilen: kazanma olasılığı en yüksek. Riskli: önerilenden 2 puan fazla indirim.
 
-Geriye dönük sınama: Aralık 2023 öncesi 245 listeyle kurulan model sonraki 164 ihalenin sınır değer indirimini ortalama 3,7 puan hatayla veriyor (iş grubu ve teklif sayısı kullanılmadan 4,4 puan). %15–85 aralığı gerçek değerleri %62 oranında kapsıyor; beklenen %70 olduğu için aralık biraz dardır.
+Geriye dönük sınama (v2.10.0): 2024–2026'da sınır değeri bilinen 679 ihalenin her biri yalnız kendinden önceki listelerle tahmin edildi. Hata, sınır değer indirimindeki ortalama mutlak farktır (puan); yön eksi ise tahmin düşüktür.
+
+| Model | 2024 hata / yön | 2025 hata / yön | 2026 hata / yön |
+|---|---|---|---|
+| v2.9.0 | 3,53 / +0,68 | 3,64 / −1,25 | 3,64 / −1,62 |
+| Yalnız gerçek teklif dağılımı | 3,57 / +0,96 | 3,49 / −0,75 | 3,42 / −0,97 |
+| v2.10.0 (dağılım + 6 ay ağırlık) | 3,58 / +0,93 | 3,56 / −0,91 | 3,34 / −0,44 |
+
+- Hatadaki azalmanın ölçülebilen bölümü gerçek dağılımdan geliyor (bütün yıllarda −0,12 ± 0,05 puan). Yakın tarih ağırlığının hataya ek etkisi rastlantıdan ayırt edilemiyor (−0,01 ± 0,05); 2026'daki düşük tahmini azaltıyor. 3, 6 ve 12 ay benzer sonuç verdi.
+- Yıllar arasındaki farkın çoğu ihale başına teklif sayısının artmasından geliyor; aynı teklif sayısında fark 1–3 puandır (A/III).
+- %15–85 aralığı gerçek değerlerin 2024'te %57, 2025'te %73, 2026'da %78'ini kapsıyor (beklenen %70).
+- **Bilinen eksik:** kazanma olasılığı yüksek hesaplanıyor. 2025–2026 listelerinde önerilen teklif gerçek listeye konduğunda ortalama %13 kazanıyor, program %18 gösteriyordu (temkinli teklifte %11 ve %18). v2.9.0'da da böyleydi. Arayüzde belirtilir.
 
 ### 4.4. Bülten verisi (v2.8.0 ve v2.9.0)
 
@@ -151,7 +162,8 @@ Kayıtlı ihalelerde yalnızca boş alanlar doldurulur. Veritabanı sürümü es
 - [x] **v2.7.0 (30.12.2026):** Kaynağı olmayan 86 sınır değer, türetilmiş teklifler ve firma alanları silindi; tarama ve hesap motoru 2. bölümdeki kurallara göre yeniden yazıldı.
 - [x] **v2.8.0 (31.12.2026):** Bültenlerden 443 tam teklif listesi ve sözleşme bilgileri eklendi; eski tarih ve tutar hataları düzeltildi; simülasyon iş grubunu ve teklif sayısını kullanıyor; teklif listeleri arayüzde açılabiliyor.
 - [x] **v2.9.0 (31.12.2026):** 2025–2026 bültenlerinden 738 ihale eklendi (tam ve kısmi listeler, sözleşmeler); firma profilleri tek geçişte hesaplanıyor, CSV aktarımı hızlandırıldı.
-- [ ] Simülasyonda yakın tarihli ihalelere ağırlık verilmesi: sınır değer indirimi 2023–2024'te ortalama %24, 2025–2026'da %30 dolayında (A/III).
+- [x] **v2.10.0 (31.12.2026):** Simülasyon yakın tarihli ihalelere ağırlık veriyor ve teklifleri gerçek dağılımdan çekiyor; sonuç geçmiş ihalelerle sınandı (4.3).
+- [ ] Kazanma olasılığının geçmiş ihalelerle ayarlanması (4.3, bilinen eksik).
 
 ## 9. Derleme
 
