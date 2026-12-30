@@ -555,6 +555,25 @@ tr:hover td {
   background-color: #f8fafc;
 }
 
+/* Açılan teklif listesi */
+tr:has(details[open]) > td {
+  vertical-align: top;
+}
+
+.bid-list {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.bid-list th,
+.bid-list td {
+  padding: 4px 8px;
+}
+
+.bid-list td + td {
+  white-space: nowrap;
+}
+
 /* ETİKETLER (BADGES) */
 .badge {
   display: inline-flex;

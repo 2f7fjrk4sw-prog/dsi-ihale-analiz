@@ -508,7 +508,7 @@ const App = {
             </td>
             <td>
               <div style="font-weight:600; color:var(--text-primary);">${this.escapeHtml(t.title)}</div>
-              <div style="font-size:11.5px; color:var(--text-muted);">${this.getRegionName(t.regionId)}${t.subeName ? ` • <strong style="color:#1e40af;">${this.escapeHtml(t.subeName)}</strong>` : ''} • İş Grubu: ${this.escapeHtml(t.workGroup)}</div>
+              <div style="font-size:11.5px; color:var(--text-muted);">${this.getRegionName(t.regionId)}${t.subeName ? ` • <strong style="color:#1e40af;">${this.escapeHtml(t.subeName)}</strong>` : ''} • İş Grubu: ${this.escapeHtml(t.workGroup || 'Bilinmiyor')}</div>
               <div style="font-size:11px; color:#1e40af; margin-top:2px;">Kaynak: ${this.escapeHtml(t.verificationSource || 'Belirtilmedi')}</div>
               ${this.noteHtml(t)}
             </td>
@@ -625,7 +625,7 @@ const App = {
       nCoeff: target.nCoeff,
       expectedBidCount: target.expectedBidCount,
       iterations: 10000,
-      marketModel: BidMarketModel.fromTenders(tenders),
+      marketModel: BidMarketModel.fromTenders(tenders, target.workGroup, target.expectedBidCount),
       namedCompetitors: this.db.competitors
         .filter(c => this.forcedParticipation[c.id])
         .map(c => CompetitorPredictionEngine.analyzeCompetitor(c, tenders, target))
@@ -640,8 +640,11 @@ const App = {
     }
 
     const mk = result.market;
-    basis.textContent = `Bu sonuç bir tahmindir. Teklif dağılımı, bütün teklifleri bilinen ${mk.tenderCount} DSİ ihalesindeki ${mk.bidCount} tekliften alındı ` +
-      `(ortalama indirim %${this.formatNumber(mk.meanDiscountPct, 1)}, ihale başına ${mk.minBidCount}–${mk.maxBidCount} teklif). Örnek az olduğu için aralıklar geniştir.`;
+    basis.textContent = `Bu sonuç bir tahmindir. Teklif dağılımı, bütün teklifleri bilinen ${mk.tenderCount} DSİ ihalesindeki ${mk.bidCount} tekliften alındı` +
+      (mk.workGroup ? ` (yalnız ${mk.workGroup} iş grubu). ` : ' (bütün iş grupları). ') +
+      (mk.adjustedForBidCount ? `Bu listelere göre ${mk.adjustedForBidCount} teklifli ihalede ortalama indirim` : 'Ortalama indirim') +
+      ` %${this.formatNumber(mk.meanDiscountPct, 1)}; listelerde ihale başına ${mk.minBidCount}–${mk.maxBidCount} teklif.` +
+      (mk.tenderCount < 10 ? ' Örnek az olduğu için aralıklar geniştir.' : '');
 
     const setText = (id, text) => { document.getElementById(id).textContent = text; };
     for (const [key, id] of [['safe', 'Safe'], ['optimal', 'Opt'], ['aggressive', 'Agg']]) {
@@ -683,7 +686,7 @@ const App = {
 
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.parentElement.getBoundingClientRect();
-    const width = Math.max(600, rect.width - 24);
+    const width = Math.max(320, rect.width - 24);
     const height = 240;
 
     canvas.width = width * dpr;
@@ -1678,8 +1681,8 @@ const App = {
                   ${t.kikDecisionNo ? `<div style="font-size:10.5px; color:#15803d; font-weight:700;">KİK: ${t.kikDecisionNo}</div>` : ''}
                 </td>
                 <td>
-                  <div style="font-weight:600;">${t.title}</div>
-                  <div style="font-size:11px; color:var(--text-muted);">${t.subeName ? `<strong style="color:#1e40af;">${t.subeName}</strong> • ` : ''}İş Grubu: ${t.workGroup}</div>
+                  <div style="font-weight:600;">${this.escapeHtml(t.title)}</div>
+                  <div style="font-size:11px; color:var(--text-muted);">${t.subeName ? `<strong style="color:#1e40af;">${this.escapeHtml(t.subeName)}</strong> • ` : ''}İş Grubu: ${this.escapeHtml(t.workGroup || 'Bilinmiyor')}</div>
                 </td>
                 <td style="font-weight:600;">${this.formatTL(t.approxCost)}</td>
                 <td>${this.sdCellHtml(t)}</td>
@@ -1695,9 +1698,11 @@ const App = {
     const matrixBody = document.getElementById('allRegionsMatrixBody');
     if (matrixBody) {
       matrixBody.innerHTML = regSummary.activeRegions.map(r => {
-        const compBadges = r.competitors.map(c =>
-          `<span class="badge ${c.regionWinCount > 0 ? 'badge-verified' : 'badge-blue'}" style="margin:2px; cursor:pointer;" onclick="App.openCompetitorDetailFromDashboard('${c.competitorId}')" title="Ort. Teklif: ${this.formatDiscountText(c.regionAvgDiscountPct)}">${c.shortName} (${this.formatDiscountText(c.regionAvgDiscountPct)})</span>`
-        ).join(' ');
+        const shown = r.competitors.slice(0, 12);
+        const compBadges = shown.map(c =>
+          `<span class="badge ${c.regionWinCount > 0 ? 'badge-verified' : 'badge-blue'}" style="margin:2px; cursor:pointer;" onclick="App.openCompetitorDetailFromDashboard('${c.competitorId}')" title="Ort. Teklif: ${this.formatDiscountText(c.regionAvgDiscountPct)}">${this.escapeHtml(c.shortName)} (${this.formatDiscountText(c.regionAvgDiscountPct)})</span>`
+        ).join(' ') + (r.competitors.length > shown.length
+          ? `<span style="font-size:11.5px; color:var(--text-muted);"> ve ${r.competitors.length - shown.length} firma daha</span>` : '');
 
         return `
           <tr style="${r.regionId === this.selectedRegionalAnalysisId ? 'background:#eff6ff;' : ''}">
@@ -2029,9 +2034,10 @@ Sınır Değer: 407.516.472 TL
           <td>
             <div style="font-weight:600;">${this.escapeHtml(t.title)}</div>
             <div style="font-size:11.5px; color:var(--text-muted);">${this.getRegionName(t.regionId)} • ${(t.allBidAmounts || t.bids || []).length} teklif kayıtlı</div>
+            ${this.bidListHtml(t)}
             ${this.noteHtml(t)}
           </td>
-          <td>${this.escapeHtml(t.workGroup)}<div style="font-size:11px; color:var(--text-muted);">N: ${t.nCoeff ? this.formatNumber(t.nCoeff) : 'bilinmiyor'}</div></td>
+          <td>${this.escapeHtml(t.workGroup || 'Bilinmiyor')}<div style="font-size:11px; color:var(--text-muted);">N: ${t.nCoeff ? this.formatNumber(t.nCoeff) : 'bilinmiyor'}</div></td>
           <td style="font-weight:600;">${this.formatTL(t.approxCost)}</td>
           <td>${this.sdCellHtml(t)}</td>
           <td>
@@ -2047,6 +2053,30 @@ Sınır Değer: 407.516.472 TL
         </tr>
       `;
     }).join('');
+  },
+
+  /** Teklifler satır açılınca yazılır; yüzlerce ihalede tabloyu ağırlaştırmaz. */
+  bidListHtml(t) {
+    if ((t.bids || []).length < 2 && !(t.allBidAmounts || []).length) return '';
+    return `<details style="margin-top:4px; font-size:12px;" ontoggle="App.fillBidList(this, '${this.escapeHtml(t.id)}')">
+              <summary style="cursor:pointer; color:#1d4ed8;">Teklifleri göster</summary><div></div></details>`;
+  },
+
+  getBidderName(bid) {
+    return bid.competitorId ? this.getCompetitorName(bid.competitorId) : (bid.bidderName || 'Bilinmiyor');
+  },
+
+  fillBidList(details, tenderId) {
+    const box = details.querySelector('div');
+    const t = this.db?.tenders.find(x => x.id === tenderId);
+    if (!details.open || !t || box.innerHTML) return;
+    const ym = knownAmount(t.approxCost);
+    const listed = t.bids || [];
+    const rows = [...listed, ...(t.allBidAmounts || []).filter(a => !listed.some(b => b.amount === a)).map(amount => ({ amount }))]
+      .sort((a, b) => (a.amount || 0) - (b.amount || 0));
+    box.innerHTML = `<table class="bid-list"><thead><tr><th>Firma</th><th>Teklif</th><th>İndirim</th></tr></thead><tbody>${rows.map(b => `
+      <tr><td>${this.escapeHtml(this.getBidderName(b))}${b.competitorId && b.competitorId === t.winnerCompetitorId ? ' (sözleşme)' : ''}${b.isValid === false ? ' (değerlendirme dışı)' : ''}</td>
+      <td>${this.formatTL(b.amount)}</td><td>${ym ? this.formatDiscountText((ym - b.amount) / ym * 100) : '-'}</td></tr>`).join('')}</tbody></table>`;
   },
 
   deleteTender(tenderId) {
@@ -2086,7 +2116,7 @@ Sınır Değer: 407.516.472 TL
     this.getActiveVerifiedTenders().forEach(t => {
       ((t.bids || []).length > 0 ? t.bids : [null]).forEach(b => lines.push([
         t.ikn, t.date, t.title, t.regionId, t.workGroup, money(t.approxCost), money(t.nCoeff), money(t.reportedBoundaryValue),
-        b ? (this.db.competitors.find(c => c.id === b.competitorId)?.name || b.competitorId) : '',
+        b ? (this.db.competitors.find(c => c.id === b.competitorId)?.name || b.bidderName || b.competitorId || 'Bilinmiyor') : '',
         b ? money(b.amount) : '',
         b && t.winnerCompetitorId ? (b.competitorId === t.winnerCompetitorId ? 'E' : 'H') : '',
         VERIFICATION_LEVELS[t.verificationStatus]?.label,
@@ -2147,6 +2177,10 @@ Sınır Değer: 407.516.472 TL
         });
       }
       const tender = grouped.get(row.IKN);
+      if (row.Firma_Adi === 'Bilinmiyor') {
+        tender.bids.push({ competitorId: null, amount: bid, isValid: true });
+        continue;
+      }
       const comp = this.findOrCreateCompetitorByName(row.Firma_Adi, 'CSV dosyasından aktarıldı');
       tender.bids.push({ competitorId: comp.id, amount: bid, isValid: true });
       if (row.Kazanan === 'E') tender.winnerCompetitorId = comp.id;

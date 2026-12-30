@@ -28,7 +28,7 @@ namespace DSIIhaleZekasi
         private static readonly CultureInfo TrCulture = new("tr-TR");
         public static readonly SemaphoreSlim DbFileLock = new(1, 1);
         // kik-engine.js içindeki DATABASE_VERSION ile aynı olmalıdır.
-        internal const string DatabaseVersion = "2.7.0";
+        internal const string DatabaseVersion = "2.8.0";
 
         private readonly string _dbFilePath;
         private readonly string _syncStateFilePath;

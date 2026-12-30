@@ -36,7 +36,7 @@ dsi-ihale-analiz/
 ├── DSIIhaleZekasi.exe                  # Program
 ├── DSIIhaleZekasi_Kurulum_Setup.exe    # Kurulum sihirbazı
 ├── data/
-│   ├── verified_db.json                # İhaleler ve firmalar (v2.7.0)
+│   ├── verified_db.json                # İhaleler ve firmalar (v2.8.0)
 │   └── verified_db.json.sha256         # Dosyanın SHA-256 özeti
 └── src/
     ├── ui/
@@ -62,7 +62,7 @@ dsi-ihale-analiz/
 3. C = Tort2 / YM (3 basamağa yuvarlanır). C < 0,60 ise K = C; 0,60 ≤ C ≤ 1,00 ise K = (3,2C − C² − 0,6) / (C + 1); C > 1,00 ise K = (C² − 0,8C + 1,4) / (C + 1).
 4. SD = (K × Tort2) / (C × N).
 
-N idari şartnamede yazar. Bütün teklifleri bilinen 5 DSİ ihalesinde (A grubu) N = 1,00'dır ve hesap açıklanan sınır değerle en fazla 0,39 TL fark verir. Önceki sürümlerdeki "altyapı işlerinde N = 1,20" kabulü yanlıştı; sınır değeri %16,67 düşük hesaplıyordu.
+N idari şartnamede yazar. Bütün teklifleri bilinen 443 DSİ ihalesinin 442'sinde N = 1,00'dır ve hesap bültendeki sınır değerle en fazla 0,83 TL fark verir. Şubat 2023 sonrası 2023 bültenlerinde C ≤ 1 olan sınır değerler C ve K yuvarlanmadan, diğerleri 3 basamağa yuvarlanarak tutuyor; `verifyTenderMath` ikisini de dener. Yuvarlama kuralı incelenen tebliğ metinlerinde bulunamadı. Önceki sürümlerdeki "altyapı işlerinde N = 1,20" kabulü yanlıştı; sınır değeri %16,67 düşük hesaplıyordu.
 
 ### 4.2. Firma analizi (`CompetitorPredictionEngine`)
 
@@ -72,20 +72,31 @@ N idari şartnamede yazar. Bütün teklifleri bilinen 5 DSİ ihalesinde (A grubu
 
 ### 4.3. Simülasyon (`MonteCarloTenderSimulator`)
 
-1. Teklif dağılımı bütün teklifleri bilinen ihalelerden alınır (`BidMarketModel`): şu an 5 ihale, 122 teklif, ortalama indirim %22,5.
+1. Teklif dağılımı bütün teklifleri bilinen ihalelerden alınır (`BidMarketModel`): aynı iş grubunda en az 10 liste varsa yalnız o grup, yoksa bütün listeler. Ortalama indirim beklenen teklif sayısına göre düzeltilir (ortalama = a + b·ln(n)); listelerde 3–6 teklifte ortalama %6, 26'dan çok teklifte %24 indirim var.
 2. Her denemede YM sapması, ihale düzeyi ve tek tek teklifler üretilir; sınır değer 4.1'deki formülle hesaplanır.
 3. Kullanıcının işaretlediği firmaların yeterli kaydı varsa kendi geçmişi, yoksa genel dağılım kullanılır.
 4. Sınır değerin altındaki teklifler elenmiş sayılır. Temkinli teklif: sınır değerin altında kalma riski en fazla %5. Önerilen: kazanma olasılığı en yüksek. Riskli: önerilenden 2 puan fazla indirim.
 
-Örnek küçük olduğundan sonuç aralıkları geniştir. En yararlı geliştirme, bütün teklif listesi bilinen ihale sayısını artırmaktır (ihale bültenlerinde tam listeler yayımlanıyor).
+Geriye dönük sınama: Aralık 2023 öncesi 245 listeyle kurulan model sonraki 164 ihalenin sınır değer indirimini ortalama 3,7 puan hatayla veriyor (iş grubu ve teklif sayısı kullanılmadan 4,4 puan). %15–85 aralığı gerçek değerleri %62 oranında kapsıyor; beklenen %70 olduğu için aralık biraz dardır.
+
+### 4.4. Bülten verisi (v2.8.0)
+
+Kaynak: [Taahhüt Haber](https://taahhuthaber.com) sayılarının yayıncının herkese açık bağlantılarındaki PDF'leri (160 sayı, 3040–3548) ve ihale haber sayfaları. Üyelik veya kilit isteyen dosyalar kullanılmadı.
+
+- Bir liste şu koşulların hepsini sağlarsa alındı: okunan teklif sayısı = bültendeki teklif sayısı; yüzde sütunu = teklif / YM − 1; teklifler sıralı; yeniden hesaplanan sınır değer 1 TL'den az farklı. Sağlamayan listeler alınmadı.
+- Firma adları haber sayfalarındaki 386 teklifle karşılaştırıldı; ad eşleştirme hatası bulunmadı.
+- Kazanan yalnız sözleşme haberindeki bedel listedeki bir teklifle aynıysa (veya sözleşme haberindeki kırım yüzdesi tutarlarla uyuşuyorsa) yazıldı.
+- En az 3 teklifi olan veya sözleşme imzalayan firmalara kayıt açıldı (`FRM-` ile başlar). Diğer tekliflerde ad `bids[].bidderName` alanındadır, `competitorId` boştur.
+- Kısa ad ile tam unvan, aynı ihalede aynı tutarı verdikleri görülürse birleştirildi.
+- Eski kayıtlardaki 47 ihale tarihi bültendeki ihale günüyle, 3 kaydın (2023/1066700, 2024/138617, 2023/1273876) sonradan güncellenmiş tutarları ihale günündeki tutarlarla değiştirildi. Bültenle karşılaştırılamayan 46 eski kayıtta tarih notu vardır.
 
 ## 5. Veritabanı alanları
 
-- **tenders:** `id, ikn, kikDecisionNo, title, regionId, subeId, subeName, workGroup, date, approxCost, nCoeff, reportedBoundaryValue, verificationStatus, officialSourceType, officialSourceUrl, verificationSource, winnerCompetitorId, bids[{competitorId, amount, isValid}]`. İsteğe bağlı: `participantIds` (katıldığı bilinen, tutarı bilinmeyen firmalar), `allBidAmounts` (tam teklif listesi), `highestBid`, `lowestBid`, `dataNote`.
+- **tenders:** `id, ikn, kikDecisionNo, title, regionId, subeId, subeName, workGroup, date, approxCost, nCoeff, reportedBoundaryValue, verificationStatus, officialSourceType, officialSourceUrl, verificationSource, winnerCompetitorId, bids[{competitorId, amount, isValid, bidderName}]`. İsteğe bağlı: `participantIds` (katıldığı bilinen, tutarı bilinmeyen firmalar), `allBidAmounts` (tam teklif listesi), `highestBid`, `lowestBid`, `dataNote`.
 - **competitors:** `id, name, shortName, hqCity, primaryRegions, primaryBranches, workGroups, officialSourceType, verificationSource, website, signals`. Otomatik eklenenlerde `syncedAutomatically: true`.
 - **metadata:** `version, includeSecondarySources, ignoredIkns` (kullanıcının sildiği, taramanın yeniden eklemeyeceği ihaleler), `lastUpdated, lastOfficialSync`.
 
-Yeni elle girilen ihalelerin `id` değeri `T-`, taramanın eklediklerininki `TND-` ile başlar. Taşıma işlemi bu ayrımı kullanır.
+Yeni elle girilen ihalelerin `id` değeri `T-`, taramanın eklediklerininki `TND-` ile başlar. 2.7.0 ve sonrasından taşımada kullanıcının ve taramanın kayıtları, silinenler ve ayarlar korunur (`migrateCleanDatabase`); 2.7.0 öncesinden taşımada yalnız `T-` kayıtları korunur.
 
 ## 6. Otomatik tarama (`OfficialDataSyncService`)
 
@@ -129,6 +140,8 @@ Kayıtlı ihalelerde yalnızca boş alanlar doldurulur. Veritabanı sürümü es
 - [x] **Faz 4:** Kullanıcı dostu arayüz modüllerinin (İhale Kokpiti, Doğrulanmış Veri Kütüphanesi, Rakip X-Ray, İhale Simülatörü, Strateji Raporu) tamamlanması.
 - [x] **Faz 5:** Windows Kurulum Sihirbazı (`DSIIhaleZekasi_Kurulum_Setup.exe`) üretimi, masaüstü kısayolu entegrasyonu ve doğrulama testleri.
 - [x] **v2.7.0 (30.12.2026):** Kaynağı olmayan 86 sınır değer, türetilmiş teklifler ve firma alanları silindi; tarama ve hesap motoru 2. bölümdeki kurallara göre yeniden yazıldı.
+- [x] **v2.8.0 (31.12.2026):** Bültenlerden 443 tam teklif listesi ve sözleşme bilgileri eklendi; eski tarih ve tutar hataları düzeltildi; simülasyon iş grubunu ve teklif sayısını kullanıyor; teklif listeleri arayüzde açılabiliyor.
+- [ ] 3549 ve sonrası açık sayılardan 2025–2026 listelerinin toplanması.
 
 ## 9. Derleme
 

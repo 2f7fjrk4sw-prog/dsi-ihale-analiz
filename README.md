@@ -1,4 +1,4 @@
-# DSİ İhale Zekası (v2.7.0)
+# DSİ İhale Zekası (v2.8.0)
 
 DSİ yapım ihalelerine teklif hazırlayan firmalar için Windows masaüstü programı. Geçmiş ihaleleri ve teklifleri kaydeder, sınır değeri Kamu İhale Genel Tebliği 45.1.1'e göre hesaplar, yeni bir ihale için tahmini sınır değer aralığı ve teklif seçenekleri gösterir.
 
@@ -6,19 +6,20 @@ Sonuçlar tahmindir. Teklif vermeden önce idari şartname, EKAP kayıtları ve 
 
 ## Veritabanında ne var?
 
-`data/verified_db.json` içinde 120 ihale ve 131 firma kayıtlıdır.
+`data/verified_db.json` içinde 667 ihale ve 654 firma kayıtlıdır.
 
 | Kaynak düzeyi | Anlamı | İhale sayısı |
 | :--- | :--- | ---: |
 | EKAP / KİK sayfasından | Bilgi resmî sayfada görüldü | 7 |
-| İkincil kaynak | İhale bülteni, haber sitesi veya internet araması. Resmî sayfada teyit edilmedi | 113 |
+| İkincil kaynak | İhale bülteni, haber sitesi veya internet araması. Resmî sayfada teyit edilmedi | 660 |
 | Elle girildi | Kullanıcının kendi girdiği kayıt | 0 |
 | İnceleme bekliyor | Otomatik internet aramasının bulduğu kayıt. Hesaplara girmez | 0 |
 
 - Kaynağı bulunamayan değerler boş bırakılır ve "Bilinmiyor" yazar.
-- Sınır değer 18 ihalede biliniyor. Bunların 15'inde yaklaşık maliyet de var.
-- Bütün teklifleri bilinen 5 ihale var (122 teklif). Tekliflerin genel dağılımı bu 5 ihaleden hesaplanır.
-- Bir firma için tahmin yapılabilmesi için tutarı bilinen en az 3 teklif gerekir. Şu an 2 firma bu koşulu sağlıyor; diğerlerinde "Veri yetersiz" yazar.
+- Sınır değer 557 ihalede biliniyor. Bunların 554'ünde yaklaşık maliyet de var. Kazanan 349 ihalede biliniyor.
+- Bütün teklifleri bilinen 443 ihale var (5.162 teklif, Ocak 2023 – Şubat 2025). Listeler Taahhüt Haber bültenlerinden alındı. Her listede teklif sayısı ve yüzde sütunu tutuyor, sınır değer yeniden hesaplandığında bültendekiyle en fazla 0,83 TL fark veriyor.
+- 2025 ve 2026 ihaleleri azdır; bu yılların teklif listeleri henüz toplanmadı.
+- Bir firma için tahmin yapılabilmesi için tutarı bilinen en az 3 teklif gerekir. Şu an 442 firma bu koşulu sağlıyor; diğerlerinde "Veri yetersiz" yazar.
 - Genel Özet ekranındaki kutuyla ikincil kaynaklı kayıtlar hesap dışında bırakılabilir.
 
 ## Ekranlar
@@ -27,7 +28,7 @@ Sonuçlar tahmindir. Teklif vermeden önce idari şartname, EKAP kayıtları ve 
 2. **Yeni İhale Teklif Hesaplama:** yaklaşık maliyet, N katsayısı ve beklenen teklif sayısıyla 10.000 denemelik simülasyon.
 3. **Rakip Firma Kayıtları:** firmaların kayıtlı ihaleleri ve web sitesinden bilgi sorgulama.
 4. **Bölge ve Şube Bazlı Rakip Analizi:** 26 bölge, Genel Müdürlük ve bağlı şubeler.
-5. **İhale Tutanağı ve Veri Girişi:** elle giriş, EKAP metni yapıştırma, CSV aktarımı.
+5. **İhale Tutanağı ve Veri Girişi:** kayıtlı ihalelerin teklif listeleri, elle giriş, EKAP metni yapıştırma, CSV aktarımı.
 6. **Otomatik Resmi Veri Tarama:** EKAP, DSİ bölge siteleri ve internet araması.
 7. **KİK Sınır Değer Hesap Cetveli:** hesabın bütün adımları.
 
@@ -43,7 +44,7 @@ Sonuçlar tahmindir. Teklif vermeden önce idari şartname, EKAP kayıtları ve 
    - $C > 1{,}00$ ise $K = (C^2 - 0{,}8C + 1{,}4) / (C + 1)$
 4. $SD = (K \times T_{ort2}) / (C \times N)$
 
-**N katsayısı idari şartnamede yazar.** Bütün teklifleri bilinen 5 DSİ ihalesinde N = 1,00'dır ve formül bu ihalelerde açıklanan sınır değeri en fazla 0,39 TL farkla verir. Programın varsayılanı bu nedenle 1,00'dır.
+**N katsayısı idari şartnamede yazar.** Bütün teklifleri bilinen 443 DSİ ihalesinin 442'sinde N = 1,00, birinde 1,20'dir. Programın varsayılanı bu nedenle 1,00'dır.
 
 ## Kurulum
 
