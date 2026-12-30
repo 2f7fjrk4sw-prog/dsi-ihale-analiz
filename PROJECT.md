@@ -62,7 +62,7 @@ dsi-ihale-analiz/
 3. C = Tort2 / YM (3 basamağa yuvarlanır). C < 0,60 ise K = C; 0,60 ≤ C ≤ 1,00 ise K = (3,2C − C² − 0,6) / (C + 1); C > 1,00 ise K = (C² − 0,8C + 1,4) / (C + 1).
 4. SD = (K × Tort2) / (C × N).
 
-N idari şartnamede yazar. Bütün teklifleri bilinen 443 DSİ ihalesinin 442'sinde N = 1,00'dır ve hesap bültendeki sınır değerle en fazla 0,83 TL fark verir. Şubat 2023 sonrası 2023 bültenlerinde C ≤ 1 olan sınır değerler C ve K yuvarlanmadan, diğerleri 3 basamağa yuvarlanarak tutuyor; `verifyTenderMath` ikisini de dener. Yuvarlama kuralı incelenen tebliğ metinlerinde bulunamadı. Önceki sürümlerdeki "altyapı işlerinde N = 1,20" kabulü yanlıştı; sınır değeri %16,67 düşük hesaplıyordu.
+N idari şartnamede yazar. Bütün teklifleri bilinen 796 DSİ ihalesinin 794'ünde N = 1,00'dır ve hesap bültendeki sınır değerle en fazla 0,84 TL fark verir. Şubat 2023 sonrası 2023 bültenlerinde C ≤ 1 olan sınır değerler C ve K yuvarlanmadan, diğerleri 3 basamağa yuvarlanarak tutuyor; `verifyTenderMath` ikisini de dener. Yuvarlama kuralı incelenen tebliğ metinlerinde bulunamadı. Önceki sürümlerdeki "altyapı işlerinde N = 1,20" kabulü yanlıştı; sınır değeri %16,67 düşük hesaplıyordu.
 
 ### 4.2. Firma analizi (`CompetitorPredictionEngine`)
 
@@ -79,21 +79,30 @@ N idari şartnamede yazar. Bütün teklifleri bilinen 443 DSİ ihalesinin 442'si
 
 Geriye dönük sınama: Aralık 2023 öncesi 245 listeyle kurulan model sonraki 164 ihalenin sınır değer indirimini ortalama 3,7 puan hatayla veriyor (iş grubu ve teklif sayısı kullanılmadan 4,4 puan). %15–85 aralığı gerçek değerleri %62 oranında kapsıyor; beklenen %70 olduğu için aralık biraz dardır.
 
-### 4.4. Bülten verisi (v2.8.0)
+### 4.4. Bülten verisi (v2.8.0 ve v2.9.0)
 
-Kaynak: [Taahhüt Haber](https://taahhuthaber.com) sayılarının yayıncının herkese açık bağlantılarındaki PDF'leri (160 sayı, 3040–3548) ve ihale haber sayfaları. Üyelik veya kilit isteyen dosyalar kullanılmadı.
+Kaynak: [Taahhüt Haber](https://taahhuthaber.com) sayılarının yayıncının herkese açık bağlantılarındaki PDF'leri (3040–3548 arasından 160, 3549–4028 arasından 455 sayı) ve ihale haber sayfaları. Üyelik veya kilit isteyen dosyalar kullanılmadı.
 
 - Bir liste şu koşulların hepsini sağlarsa alındı: okunan teklif sayısı = bültendeki teklif sayısı; yüzde sütunu = teklif / YM − 1; teklifler sıralı; yeniden hesaplanan sınır değer 1 TL'den az farklı. Sağlamayan listeler alınmadı.
 - Firma adları haber sayfalarındaki 386 teklifle karşılaştırıldı; ad eşleştirme hatası bulunmadı.
 - Kazanan yalnız sözleşme haberindeki bedel listedeki bir teklifle aynıysa (veya sözleşme haberindeki kırım yüzdesi tutarlarla uyuşuyorsa) yazıldı.
 - En az 3 teklifi olan veya sözleşme imzalayan firmalara kayıt açıldı (`FRM-` ile başlar). Diğer tekliflerde ad `bids[].bidderName` alanındadır, `competitorId` boştur.
 - Kısa ad ile tam unvan, aynı ihalede aynı tutarı verdikleri görülürse birleştirildi.
-- Eski kayıtlardaki 47 ihale tarihi bültendeki ihale günüyle, 3 kaydın (2023/1066700, 2024/138617, 2023/1273876) sonradan güncellenmiş tutarları ihale günündeki tutarlarla değiştirildi. Bültenle karşılaştırılamayan 46 eski kayıtta tarih notu vardır.
+- Eski kayıtlardaki 47 ihale tarihi bültendeki ihale günüyle, 3 kaydın (2023/1066700, 2024/138617, 2023/1273876) sonradan güncellenmiş tutarları ihale günündeki tutarlarla değiştirildi. Bültenle karşılaştırılamayan eski kayıtlarda tarih notu vardır (v2.9.0'da 14 kayıt).
+
+**v2.9.0'da eklenenler (2025–2026):**
+
+- **Kısmi listeler:** Yayıncı 2025'ten beri uzun listelerin yalnız en düşük tekliflerini basıyor ("ve DİĞERLERİ (Toplam 62 Teklif)"). Bunlarda `allBidAmounts` yazılmaz, `totalBids` alanına toplam teklif sayısı konur. Sınır değerleri yeniden hesaplanamaz; yalnız yüzde sütunu, sıralama ve sınır değer/YM oranı denetlendi. Ad sayısı tutar sayısını tutmayan 13 listede firma adları eşleştirilmedi.
+- **Sözleşmeler:** "İhale Sonuçları" bölümünden alındı; kaynak olarak KİK Yapım İhaleleri Bülteni'nin tarihi de yazılıdır. Teklif listesi olmayan ihalede yalnız kazanan teklif kaydedilir. Firma alanları birbiriyle tutmayan, tarihi çelişen veya kısımlara bölünen ihaleler alınmadı.
+- **Denetim:** Aynı ihalenin liste haberi ile haftalar sonraki sonuç haberi karşılaştırıldı. 361 ihalenin 356'sında yaklaşık maliyet, 357'sinde sözleşme bedeli aynı. Tutmayan listeler alınmadı veya bedelin listede olmadığı nota yazıldı.
+- **Düzeltilen eski kayıtlar:** 20 ihale tarihi; sonradan güncellenmiş tutar taşıyan 4 kayıt (2025/329759, 2025/590107, 2025/2067575, 2025/2059062); yaklaşık maliyeti yanlış 3 kayıt (2025/635261, 2025/1533483, 2024/1484027); sonradan başka firmayla sözleşme yapılan 2023/1283287.
+- **Çelişkili bırakılan:** 2025/660496 için iki kaynak farklı yaklaşık maliyet yazıyor; kayıtta not var.
+- **Yinelenen firmalar:** 5 kayıt birleştirildi; eski numaralar kalan firmanın `mergedIds` alanındadır ve taşımada ona bağlanır. Bültende "Eski Unvan" diye yazılan ad değişiklikleri tek kayıtta toplandı.
 
 ## 5. Veritabanı alanları
 
-- **tenders:** `id, ikn, kikDecisionNo, title, regionId, subeId, subeName, workGroup, date, approxCost, nCoeff, reportedBoundaryValue, verificationStatus, officialSourceType, officialSourceUrl, verificationSource, winnerCompetitorId, bids[{competitorId, amount, isValid, bidderName}]`. İsteğe bağlı: `participantIds` (katıldığı bilinen, tutarı bilinmeyen firmalar), `allBidAmounts` (tam teklif listesi), `highestBid`, `lowestBid`, `dataNote`.
-- **competitors:** `id, name, shortName, hqCity, primaryRegions, primaryBranches, workGroups, officialSourceType, verificationSource, website, signals`. Otomatik eklenenlerde `syncedAutomatically: true`.
+- **tenders:** `id, ikn, kikDecisionNo, title, regionId, subeId, subeName, workGroup, date, approxCost, nCoeff, reportedBoundaryValue, verificationStatus, officialSourceType, officialSourceUrl, verificationSource, winnerCompetitorId, bids[{competitorId, amount, isValid, bidderName}]`. İsteğe bağlı: `participantIds` (katıldığı bilinen, tutarı bilinmeyen firmalar), `allBidAmounts` (tam teklif listesi), `totalBids` (ihaleye verilen toplam teklif; `bids` bundan azsa liste eksiktir), `highestBid`, `lowestBid`, `dataNote`.
+- **competitors:** `id, name, shortName, hqCity, primaryRegions, primaryBranches, workGroups, officialSourceType, verificationSource, website, signals`, isteğe bağlı `mergedIds`. Otomatik eklenenlerde `syncedAutomatically: true`.
 - **metadata:** `version, includeSecondarySources, ignoredIkns` (kullanıcının sildiği, taramanın yeniden eklemeyeceği ihaleler), `lastUpdated, lastOfficialSync`.
 
 Yeni elle girilen ihalelerin `id` değeri `T-`, taramanın eklediklerininki `TND-` ile başlar. 2.7.0 ve sonrasından taşımada kullanıcının ve taramanın kayıtları, silinenler ve ayarlar korunur (`migrateCleanDatabase`); 2.7.0 öncesinden taşımada yalnız `T-` kayıtları korunur.
@@ -141,7 +150,8 @@ Kayıtlı ihalelerde yalnızca boş alanlar doldurulur. Veritabanı sürümü es
 - [x] **Faz 5:** Windows Kurulum Sihirbazı (`DSIIhaleZekasi_Kurulum_Setup.exe`) üretimi, masaüstü kısayolu entegrasyonu ve doğrulama testleri.
 - [x] **v2.7.0 (30.12.2026):** Kaynağı olmayan 86 sınır değer, türetilmiş teklifler ve firma alanları silindi; tarama ve hesap motoru 2. bölümdeki kurallara göre yeniden yazıldı.
 - [x] **v2.8.0 (31.12.2026):** Bültenlerden 443 tam teklif listesi ve sözleşme bilgileri eklendi; eski tarih ve tutar hataları düzeltildi; simülasyon iş grubunu ve teklif sayısını kullanıyor; teklif listeleri arayüzde açılabiliyor.
-- [ ] 3549 ve sonrası açık sayılardan 2025–2026 listelerinin toplanması.
+- [x] **v2.9.0 (31.12.2026):** 2025–2026 bültenlerinden 738 ihale eklendi (tam ve kısmi listeler, sözleşmeler); firma profilleri tek geçişte hesaplanıyor, CSV aktarımı hızlandırıldı.
+- [ ] Simülasyonda yakın tarihli ihalelere ağırlık verilmesi: sınır değer indirimi 2023–2024'te ortalama %24, 2025–2026'da %30 dolayında (A/III).
 
 ## 9. Derleme
 

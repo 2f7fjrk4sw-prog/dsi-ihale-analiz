@@ -484,7 +484,7 @@ const App = {
     const setText = (id, text) => { document.getElementById(id).textContent = text; };
     const pctText = v => (v === null ? 'Bilinmiyor' : `%${this.formatNumber(v)}`);
 
-    const profiles = competitors.map(c => CompetitorPredictionEngine.analyzeCompetitor(c, tenders));
+    const profiles = CompetitorPredictionEngine.analyzeAll(competitors, tenders);
     const summary = RegionalAnalysisEngine.summarizeTenders(tenders);
 
     setText('kpiVerifiedTenders', tenders.length);
@@ -589,8 +589,7 @@ const App = {
 
     const target = this.getTargetTenderConfigFromUI();
     const tenders = this.getActiveVerifiedTenders();
-    container.innerHTML = this.db.competitors
-      .map(c => CompetitorPredictionEngine.analyzeCompetitor(c, tenders, target))
+    container.innerHTML = CompetitorPredictionEngine.analyzeAll(this.db.competitors, tenders, target)
       .sort((a, b) => (b.targetBranchCount - a.targetBranchCount) || (b.targetRegionCount - a.targetRegionCount) ||
         (b.verifiedTenderCount - a.verifiedTenderCount))
       .map(p => `
@@ -899,8 +898,9 @@ const App = {
     const sortMode = document.getElementById('competitorSortSelect')?.value || 'TENDERS_DESC';
 
     const officialTenderIds = new Set(tenders.filter(t => t.verificationStatus === 'VERIFIED_EKAP').map(t => t.id));
-    const enriched = this.db.competitors.map(c => {
-      const prof = CompetitorPredictionEngine.analyzeCompetitor(c, tenders);
+    const profiles = CompetitorPredictionEngine.analyzeAll(this.db.competitors, tenders);
+    const enriched = this.db.competitors.map((c, i) => {
+      const prof = profiles[i];
       const isDsiWeb = c.discoveredFromDsi === true || c.officialSourceType === 'DSI_WEB_SEARCH';
       const hasWebsite = this.getCompetitorWebsites(c).length > 0;
       const isOfficial = prof.history.some(h => officialTenderIds.has(h.tenderId));
@@ -1985,14 +1985,25 @@ Sınır Değer: 407.516.472 TL
   },
 
   // Yalnızca tam ad eşleşmesini kabul eder; benzer adlı iki firmanın kayıtlarını karıştırmaz.
-  findOrCreateCompetitorByName(rawName, source) {
+  // Tam unvan, kısa addan önce gelir. Çok satırlı aktarımda dizin bir kez kurulup her satırda kullanılır.
+  buildCompetitorNameIndex() {
     const norm = v => String(v || '').toLocaleLowerCase('tr-TR').replace(/[^a-z0-9çğıöşü]+/g, ' ').trim();
-    const key = norm(rawName);
-    let comp = this.db.competitors.find(c => norm(c.name) === key || norm(c.shortName) === key);
+    const byName = new Map();
+    for (const field of ['name', 'shortName']) {
+      for (const c of this.db.competitors) {
+        const key = norm(c[field]);
+        if (key && !byName.has(key)) byName.set(key, c);
+      }
+    }
+    return { norm, byName, ids: new Set(this.db.competitors.map(c => c.id)) };
+  },
+
+  findOrCreateCompetitorByName(rawName, source, index = this.buildCompetitorNameIndex()) {
+    const key = index.norm(rawName);
+    let comp = index.byName.get(key);
     if (!comp) {
-      const used = new Set(this.db.competitors.map(c => c.id));
       let n = Date.now() % 100000;
-      while (used.has('COMP-' + n)) n++;
+      while (index.ids.has('COMP-' + n)) n++;
       comp = {
         id: 'COMP-' + n,
         name: rawName.trim(),
@@ -2006,6 +2017,8 @@ Sınır Değer: 407.516.472 TL
         signals: []
       };
       this.db.competitors.push(comp);
+      index.byName.set(key, comp);
+      index.ids.add(comp.id);
     }
     return comp;
   },
@@ -2033,7 +2046,7 @@ Sınır Değer: 407.516.472 TL
           <td>${this.formatDate(t.date)}</td>
           <td>
             <div style="font-weight:600;">${this.escapeHtml(t.title)}</div>
-            <div style="font-size:11.5px; color:var(--text-muted);">${this.getRegionName(t.regionId)} • ${(t.allBidAmounts || t.bids || []).length} teklif kayıtlı</div>
+            <div style="font-size:11.5px; color:var(--text-muted);">${this.getRegionName(t.regionId)} • ${this.bidCountText(t)}</div>
             ${this.bidListHtml(t)}
             ${this.noteHtml(t)}
           </td>
@@ -2053,6 +2066,12 @@ Sınır Değer: 407.516.472 TL
         </tr>
       `;
     }).join('');
+  },
+
+  /** Bülten uzun listelerin yalnız en düşük tekliflerini yayımlıyor; toplam sayı totalBids alanındadır. */
+  bidCountText(t) {
+    const known = (t.allBidAmounts || t.bids || []).length;
+    return t.totalBids > known ? `${t.totalBids} tekliften ${known} tanesi kayıtlı` : `${known} teklif kayıtlı`;
   },
 
   /** Teklifler satır açılınca yazılır; yüzlerce ihalede tabloyu ağırlaştırmaz. */
@@ -2112,11 +2131,12 @@ Sınır Değer: 407.516.472 TL
   buildTendersCsv() {
     const cell = v => String(v ?? '').replace(/[;"\r\n]+/g, ' ');
     const money = v => (v === null || v === undefined ? '' : String(v).replace('.', ','));
+    const nameById = new Map(this.db.competitors.map(c => [c.id, c.name]));
     const lines = [[...this.csvColumns, 'Kaynak_Duzeyi', 'Kaynak'].join(';')];
     this.getActiveVerifiedTenders().forEach(t => {
       ((t.bids || []).length > 0 ? t.bids : [null]).forEach(b => lines.push([
         t.ikn, t.date, t.title, t.regionId, t.workGroup, money(t.approxCost), money(t.nCoeff), money(t.reportedBoundaryValue),
-        b ? (this.db.competitors.find(c => c.id === b.competitorId)?.name || b.bidderName || b.competitorId || 'Bilinmiyor') : '',
+        b ? (nameById.get(b.competitorId) || b.bidderName || b.competitorId || 'Bilinmiyor') : '',
         b ? money(b.amount) : '',
         b && t.winnerCompetitorId ? (b.competitorId === t.winnerCompetitorId ? 'E' : 'H') : '',
         VERIFICATION_LEVELS[t.verificationStatus]?.label,
@@ -2148,6 +2168,7 @@ Sınır Değer: 407.516.472 TL
 
     const amount = v => knownAmount(EkapSmartParser.parseTurkishNumber(v));
     const known = new Set(this.db.tenders.map(t => t.ikn));
+    const nameIndex = this.buildCompetitorNameIndex();
     const grouped = new Map();
     let skipped = 0;
     for (const line of lines.slice(1)) {
@@ -2181,7 +2202,7 @@ Sınır Değer: 407.516.472 TL
         tender.bids.push({ competitorId: null, amount: bid, isValid: true });
         continue;
       }
-      const comp = this.findOrCreateCompetitorByName(row.Firma_Adi, 'CSV dosyasından aktarıldı');
+      const comp = this.findOrCreateCompetitorByName(row.Firma_Adi, 'CSV dosyasından aktarıldı', nameIndex);
       tender.bids.push({ competitorId: comp.id, amount: bid, isValid: true });
       if (row.Kazanan === 'E') tender.winnerCompetitorId = comp.id;
     }
