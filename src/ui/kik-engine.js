@@ -339,6 +339,13 @@ const LIST_HALF_LIFE_MONTHS = 6;
 // Ağırlıklar birkaç ihalede toplanmasın: etkin liste sayısı bunun altına inerse yarılanma süresi uzatılır.
 const MIN_EFFECTIVE_LISTS = 30;
 
+/**
+ * Kazanma olasılığı ayarı: ln(p/(1−p)) = a + b·ln(h/(1−h)) + c·(ln(n) − 2,5); h hesaplanan olasılık, n teklif sayısı.
+ * Katsayılar Haziran 2023 – 2026 arasındaki 665 ihalenin yalnız önceki ihalelerle yapılan tahminlerini
+ * gerçek teklif listeleriyle karşılaştırarak bulundu (PROJECT.md 4.3).
+ */
+const WIN_CALIBRATION = { a: -0.518, b: 0.782, c: -0.706, minBidCount: 3, maxBidCount: 57 };
+
 /** Firma durum bilgilerinin (şantiye, sözleşme vb.) hesaba katıldığı süre. */
 const SIGNAL_VALID_MONTHS = 12;
 
@@ -953,6 +960,15 @@ class BidMarketModel {
 }
 
 class MonteCarloTenderSimulator {
+  /** Hesaplanan kazanma olasılığını (%) geçmiş ihalelerde gerçekleşen orana göre düzeltir. */
+  static calibrateWinProbability(rawPct, bidCount) {
+    if (!(rawPct > 0)) return 0;
+    const { a, b, c, minBidCount, maxBidCount } = WIN_CALIBRATION;
+    const p = Math.min(rawPct, 99.9);
+    const n = Math.min(Math.max(bidCount, minBidCount), maxBidCount);
+    return 100 / (1 + Math.exp(-(a + b * Math.log(p / (100 - p)) + c * (Math.log(n) - 2.5))));
+  }
+
   static randomNormal(mean = 0, std = 1) {
     let u = 0, v = 0;
     while (u === 0) u = Math.random();
@@ -1040,14 +1056,18 @@ class MonteCarloTenderSimulator {
     const strategyCurve = candidates.map(c => ({
       discountPct: c.discountPct,
       bidAmount: c.bidAmount,
-      winProbPct: (c.winCount / n) * 100,
+      rawWinProbPct: (c.winCount / n) * 100,
+      winProbPct: Math.min(
+        this.calibrateWinProbability((c.winCount / n) * 100, rivalCount + 1),
+        100 - (c.belowSdCount / n) * 100
+      ),
       belowSdRiskPct: (c.belowSdCount / n) * 100
     }));
 
-    const optimal = strategyCurve.reduce((a, b) => (b.winProbPct > a.winProbPct ? b : a));
+    const optimal = strategyCurve.reduce((a, b) => (b.rawWinProbPct > a.rawWinProbPct ? b : a));
     // Temkinli: sınır değerin altında kalma riski en fazla %5 olan en yüksek kazanma olasılığı.
     const lowRisk = strategyCurve.filter(s => s.belowSdRiskPct <= 5);
-    const safe = (lowRisk.length > 0 ? lowRisk : [strategyCurve[0]]).reduce((a, b) => (b.winProbPct > a.winProbPct ? b : a));
+    const safe = (lowRisk.length > 0 ? lowRisk : [strategyCurve[0]]).reduce((a, b) => (b.rawWinProbPct > a.rawWinProbPct ? b : a));
     // Riskli: en iyi noktanın 2 puan üstü indirim.
     const aggressive = strategyCurve.find(s => s.discountPct >= optimal.discountPct + 2) || strategyCurve[strategyCurve.length - 1];
 
@@ -1249,7 +1269,7 @@ const OFFICIAL_SOURCE_TYPES = [
  */
 function createInitialVerifiedDatabase() {
   return {
-  "metadata": {"appName":"DSİ Yapım İhaleleri Teklif Analiz ve Sınır Değer Hesaplama Sistemi","version":"2.10.0","includeSecondarySources":true,"lastUpdated":"2026-12-31T00:00:00.000Z","lastOfficialSync":null},
+  "metadata": {"appName":"DSİ Yapım İhaleleri Teklif Analiz ve Sınır Değer Hesaplama Sistemi","version":"2.11.0","includeSecondarySources":true,"lastUpdated":"2026-12-31T00:00:00.000Z","lastOfficialSync":null},
   "competitors": [
     {"id":"COMP-01","name":"Mete Altyapı İnşaat Ticaret A.Ş. (& Güven Karaman İş Ortaklığı)","shortName":"Mete Altyapı İnşaat A.Ş.","hqCity":null,"workGroups":["A/III"],"primaryRegions":["DSI-01","DSI-20","DSI-12"],"officialSourceType":"KIK_KURUL_KARARI","verificationSource":"İhale kayıtları: 2024/1548525 (EKAP), 2023/1580956 (ikincil kaynak), 2023/1099327 (ikincil kaynak), 2023/716691 (ikincil kaynak)","signals":[],"primaryBranches":["DSI-01-11","DSI-20-201","DSI-01-12","DSI-12-122"],"website":"https://www.metealtyapi.com.tr","websiteOwner":"Mete Altyapı İnşaat Ticaret A.Ş.","partnerWebsites":[{"name":"Mete Altyapı İnşaat Ticaret A.Ş.","url":"https://www.metealtyapi.com.tr"}]},
     {"id":"COMP-02","name":"Ilgazlar İnşaat Tic. ve San. A.Ş. & SMH Grup Madencilik İnş. San. Tic. Ltd. Şti.","shortName":"Ilgazlar İnşaat & SMH Grup","hqCity":null,"workGroups":["A/III","A/I"],"primaryRegions":["DSI-20","DSI-11"],"officialSourceType":"IKINCIL_KAYNAK","verificationSource":"İhale kayıtları: 2023/1580956 (ikincil kaynak), 2023/1241906 (ikincil kaynak)","signals":[],"primaryBranches":["DSI-20-201","DSI-11-112"],"discoveredFromDsi":true,"dsiRegionId":"DSI-06","dsiSubeId":"DSI-06-62","dsiSubeName":"DSİ 62. Şube Müdürlüğü (Mersin)","dsiProjectTitle":"Mersin Sorgun Barajı Sulaması İkmali İnşaatı","dsiSourceUrl":"https://bolge06.dsi.gov.tr/Haber/Detay/18574","webSearchSource":"https://ekap.kik.gov.tr/EKAP/Ortak/IhaleArama/index.html","relatedIkn":"2024/256093","contractAmountTL":2633000000,"website":"","partnerWebsites":[]},
@@ -4433,7 +4453,7 @@ function createInitialVerifiedDatabase() {
 };
 }
 
-const DATABASE_VERSION = '2.10.0';
+const DATABASE_VERSION = '2.11.0';
 
 function firmNameKey(name) {
   return String(name || '').toLocaleUpperCase('tr-TR').replace(/[^\p{L}\d]+/gu, ' ').trim();

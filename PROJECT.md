@@ -88,7 +88,22 @@ Geriye dönük sınama (v2.10.0): 2024–2026'da sınır değeri bilinen 679 iha
 - Hatadaki azalmanın ölçülebilen bölümü gerçek dağılımdan geliyor (bütün yıllarda −0,12 ± 0,05 puan). Yakın tarih ağırlığının hataya ek etkisi rastlantıdan ayırt edilemiyor (−0,01 ± 0,05); 2026'daki düşük tahmini azaltıyor. 3, 6 ve 12 ay benzer sonuç verdi.
 - Yıllar arasındaki farkın çoğu ihale başına teklif sayısının artmasından geliyor; aynı teklif sayısında fark 1–3 puandır (A/III).
 - %15–85 aralığı gerçek değerlerin 2024'te %57, 2025'te %73, 2026'da %78'ini kapsıyor (beklenen %70).
-- **Bilinen eksik:** kazanma olasılığı yüksek hesaplanıyor. 2025–2026 listelerinde önerilen teklif gerçek listeye konduğunda ortalama %13 kazanıyor, program %18 gösteriyordu (temkinli teklifte %11 ve %18). v2.9.0'da da böyleydi. Arayüzde belirtilir.
+
+Kazanma olasılığı ayarı (v2.11.0, `calibrateWinProbability`): hesaplanan olasılık h, ln(p/(1−p)) = a + b·ln(h/(1−h)) + c·(ln(n) − 2,5) ile düzeltilir (n teklif sayısı, 3–57 arasına sınırlanır; a = −0,518, b = 0,782, c = −0,706). Teklif gerçek listedeki tekliflerden birinin yerine konur, bütün yerler denenir; sınır değerin üstündeki en düşük teklif kazanmış sayılır. Katsayılar 665 ihaleden bulundu, sonuçta p sınır değerin altında kalmama olasılığını aşamaz.
+
+| 2025–2026, 356 ihale (önerilen teklif) | Ayarsız tahmin | Ayarlı tahmin | Gerçekleşen |
+|---|---|---|---|
+| Hepsi | %18,0 | %15,2 | %12,6 ± 2,9 |
+| 3–6 teklif | %56,6 | %58,9 | %52,6 ± 21 |
+| 7–12 teklif | %33,0 | %30,5 | %22,4 ± 8,5 |
+| 13 ve daha çok teklif | %11,1 | %7,8 | %7,0 ± 2,7 |
+
+- Tablodaki ayar her çeyrekte yalnız önceki ihalelerden yeniden kuruldu. Ortalama şişme 5,4 puandan 2,6 puana indi; kalan fark ölçüm hatası içinde (%95 aralık −0,9 ile +6,5). 7–12 teklifli ihalelerde tahmin hâlâ yüksek olabilir.
+- Ayar önerilen, temkinli ve riskli indirim oranlarını değiştirmez, yalnız gösterilen olasılığı düzeltir. "Katılacak firmalar" tablosundaki olasılıklar ayarlanmaz; orada kullanıcının kendi teklifi hesaba katılmaz.
+- Sözleşmesi ve tam listesi bilinen 356 ihalenin 284'ünü (%80) sınır değerin üstündeki en düşük teklif, 38'ini sınır değerin altında bir teklif, 34'ünü daha yüksek bir teklif kazandı. Bu yüzden "kazanma" burada en düşük geçerli teklif olmaktır.
+- Yüksek indirimde sınır değerin altında kalma riski olduğundan yüksek hesaplanıyor (riskli teklifte tahmin %25, gerçekleşen %15–17); temkinli teklifte %4 ve %4.
+- Yayılımı teklif sayısına bağlamak ve teklifleri bütün liste olarak çekmek de denendi; ikisi de şişmeyi azaltmadı.
+- **Bilinen eksik:** kalabalık ihalelerde olasılık eğrisinin tepesi düz olduğu için önerilen indirim aynı girdiyle her hesaplamada oynuyor (A/III, 12 tekrar: 12 teklifte %21–21,5; 20 teklifte %22,5–24,5; 30 teklifte %23–27,5). Temkinli teklif sabit kalıyor.
 
 ### 4.4. Bülten verisi (v2.8.0 ve v2.9.0)
 
@@ -163,7 +178,8 @@ Kayıtlı ihalelerde yalnızca boş alanlar doldurulur. Veritabanı sürümü es
 - [x] **v2.8.0 (31.12.2026):** Bültenlerden 443 tam teklif listesi ve sözleşme bilgileri eklendi; eski tarih ve tutar hataları düzeltildi; simülasyon iş grubunu ve teklif sayısını kullanıyor; teklif listeleri arayüzde açılabiliyor.
 - [x] **v2.9.0 (31.12.2026):** 2025–2026 bültenlerinden 738 ihale eklendi (tam ve kısmi listeler, sözleşmeler); firma profilleri tek geçişte hesaplanıyor, CSV aktarımı hızlandırıldı.
 - [x] **v2.10.0 (31.12.2026):** Simülasyon yakın tarihli ihalelere ağırlık veriyor ve teklifleri gerçek dağılımdan çekiyor; sonuç geçmiş ihalelerle sınandı (4.3).
-- [ ] Kazanma olasılığının geçmiş ihalelerle ayarlanması (4.3, bilinen eksik).
+- [x] **v2.11.0 (31.12.2026):** Kazanma olasılığı geçmiş ihalelerin sonuçlarına göre ayarlandı ve sınandı (4.3).
+- [ ] Önerilen indirimin her hesaplamada aynı çıkması (4.3, bilinen eksik).
 
 ## 9. Derleme
 

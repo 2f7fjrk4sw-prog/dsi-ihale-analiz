@@ -645,7 +645,7 @@ const App = {
       ` %${this.formatNumber(mk.meanDiscountPct, 1)}; listelerde ihale başına ${mk.minBidCount}–${mk.maxBidCount} teklif.` +
       (mk.halfLifeMonths ? ' Yakın tarihli ihaleler daha çok sayıldı.' : '') +
       (mk.tenderCount < 10 ? ' Örnek az olduğu için aralıklar geniştir.' : '') +
-      ' Geçmiş ihalelerle sınamada kazanma olasılığı yüksek çıktı: program ortalama %18 gösterirken gerçekleşen %13 oldu.';
+      ' Kazanma olasılıkları geçmiş ihalelerin sonuçlarına göre ayarlandı; 2025–2026 sınamasında program ortalama %15 gösterirken gerçekleşen %13 oldu.';
 
     const setText = (id, text) => { document.getElementById(id).textContent = text; };
     for (const [key, id] of [['safe', 'Safe'], ['optimal', 'Opt'], ['aggressive', 'Agg']]) {

@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DSIIhaleZekasi_Kurulum_Setup</AssemblyName>
     <Product>DSİ İhale Zekası Kurulum Sihirbazı</Product>
-    <Version>2.10.0</Version>
+    <Version>2.11.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
