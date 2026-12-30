@@ -219,7 +219,7 @@ const App = {
 
     const compFilterSel = document.getElementById('competitorRegionFilterSelect');
     if (compFilterSel) {
-      compFilterSel.innerHTML = `<option value="ALL">Tüm DSİ Bölgeleri (Tümü)</option>` +
+      compFilterSel.innerHTML = `<option value="ALL">Tüm DSİ Bölgeleri</option>` +
         DSI_REGIONS.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
       compFilterSel.value = 'ALL';
     }
@@ -261,7 +261,9 @@ const App = {
   },
 
   formatDate(value) {
-    return value ? this.escapeHtml(value) : 'Tarih bilinmiyor';
+    if (!value) return 'Tarih bilinmiyor';
+    const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+    return iso ? iso[3] + '.' + iso[2] + '.' + iso[1] : this.escapeHtml(value);
   },
 
   escapeHtml(str) {
@@ -359,8 +361,8 @@ const App = {
     return sites.map(s => {
       const domain = this.extractDomainLabel(s.url);
       const safeUrl = this.escapeHtml(s.url);
-      const safeTitle = this.escapeHtml(`${s.name} — Google Chrome ile aç (${s.url})`);
-      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" onclick="${stopExpr}return App.openExternalUrl(this.href);" class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px; text-decoration:none; background:#f0f9ff; color:#0369a1; border-color:#7dd3fc;" title="${safeTitle}">🌐 ${this.escapeHtml(domain)}</a>`;
+      const safeTitle = this.escapeHtml(`${s.name} sitesini aç (${s.url})`);
+      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" onclick="${stopExpr}return App.openExternalUrl(this.href);" class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px; text-decoration:none; background:#f0f9ff; color:#0369a1; border-color:#7dd3fc;" title="${safeTitle}">${this.escapeHtml(domain)}</a>`;
     }).join(' ');
   },
 
@@ -377,7 +379,7 @@ const App = {
     } else {
       const normalized = this.normalizeWebsiteUrl(raw);
       if (!normalized) {
-        alert('Geçerli bir web adresi giriniz (Örn: https://www.firma.com.tr)');
+        alert('Geçerli bir internet adresi giriniz (örnek: https://www.firma.com.tr)');
         return;
       }
       comp.website = normalized;
@@ -399,14 +401,14 @@ const App = {
 
   formatMillionsTL(num) {
     if (!num || isNaN(num)) return 'Bilinmiyor';
-    return this.formatNumber(Number(num) / 1_000_000) + ' Milyon TL';
+    return this.formatNumber(Number(num) / 1_000_000) + ' milyon TL';
   },
 
   formatDiscountText(discPct) {
     if (discPct === null || discPct === undefined || isNaN(discPct)) return 'Bilinmiyor';
     const val = Number(discPct);
-    if (val >= 0) return `%${this.formatNumber(val)} İndirim`;
-    return `YM +%${this.formatNumber(Math.abs(val))} Üzeri`;
+    if (val >= 0) return `%${this.formatNumber(val)} indirim`;
+    return `Yaklaşık maliyetin %${this.formatNumber(Math.abs(val))} üzerinde`;
   },
 
   formatSignedPct(pct) {
@@ -429,7 +431,7 @@ const App = {
     const regionId = document.getElementById('simRegion')?.value || 'DSI-11';
     const branches = (typeof DSI_BRANCHES !== 'undefined' ? DSI_BRANCHES : [])
       .filter(b => b.regionId === regionId);
-    branchSel.innerHTML = `<option value="ALL">Tüm Şubeler (Bölge Genelinde)</option>` +
+    branchSel.innerHTML = `<option value="ALL">Tüm Şubeler</option>` +
       branches.map(b => `<option value="${b.id}">${b.code} — ${b.city} (${b.name.split('Şube')[0].trim()})</option>`).join('');
     branchSel.value = 'ALL';
   },
@@ -447,7 +449,7 @@ const App = {
     const list = regFilter === 'ALL'
       ? DSI_BRANCHES
       : DSI_BRANCHES.filter(b => b.regionId === regFilter);
-    sel.innerHTML = `<option value="ALL">Tüm DSİ Şubeleri (Tümü)</option>` +
+    sel.innerHTML = `<option value="ALL">Tüm DSİ Şubeleri</option>` +
       list.map(b => `<option value="${b.id}">${b.code} (${b.city})</option>`).join('');
     if (this.competitorBranchFilter && list.some(b => b.id === this.competitorBranchFilter)) {
       sel.value = this.competitorBranchFilter;
@@ -487,12 +489,12 @@ const App = {
     const profiles = CompetitorPredictionEngine.analyzeAll(competitors, tenders);
     const summary = RegionalAnalysisEngine.summarizeTenders(tenders);
 
-    setText('kpiVerifiedTenders', tenders.length);
-    setText('kpiVerifiedSub', `${countOf('VERIFIED_EKAP')} EKAP / KİK sayfasından, ${countOf('SECONDARY_SOURCE')} ikincil kaynaktan`);
-    setText('kpiCompetitorCount', competitors.length);
-    setText('kpiActiveSignalsSub', `${profiles.filter(p => p.isSufficient).length} firmanın tahmine yetecek kaydı var`);
+    setText('kpiVerifiedTenders', tenders.length.toLocaleString('tr-TR'));
+    setText('kpiVerifiedSub', `${countOf('VERIFIED_EKAP')} EKAP / KİK sayfasından, ${countOf('SECONDARY_SOURCE').toLocaleString('tr-TR')} ikincil kaynaktan`);
+    setText('kpiCompetitorCount', competitors.length.toLocaleString('tr-TR'));
+    setText('kpiActiveSignalsSub', `${profiles.filter(p => p.isSufficient).length.toLocaleString('tr-TR')} firma için tahmin yapılabilir`);
     setText('kpiAvgBoundaryDiscount', pctText(summary.avgSdDiscountPct));
-    setText('kpiAvgBoundarySub', `Sınır değeri ve yaklaşık maliyeti bilinen ${summary.sdSampleCount} ihale`);
+    setText('kpiAvgBoundarySub', `Sınır değeri ve yaklaşık maliyeti bilinen ${summary.sdSampleCount.toLocaleString('tr-TR')} ihale`);
     setText('kpiAvgWinnerDiscount', pctText(summary.avgWinnerDiscountPct));
     setText('kpiAvgMarginAboveSD', `Kazanan bedeli bilinen ${summary.winnerSampleCount} ihale`);
 
@@ -560,11 +562,11 @@ const App = {
 
     const baseYM = Number(document.getElementById('simApproxCost').value || 250000000);
     const spread = Number(document.getElementById('simYmSpread').value || 2.5);
-    const lowM = ((baseYM * (1 - spread / 100)) / 1_000_000).toFixed(1);
-    const highM = ((baseYM * (1 + spread / 100)) / 1_000_000).toFixed(1);
+    const lowM = this.formatNumber((baseYM * (1 - spread / 100)) / 1_000_000, 1);
+    const highM = this.formatNumber((baseYM * (1 + spread / 100)) / 1_000_000, 1);
     const rangePreview = document.getElementById('simYmRangePreview');
     if (rangePreview) {
-      rangePreview.textContent = `${lowM} Milyon TL — ${highM} Milyon TL`;
+      rangePreview.textContent = `${lowM} – ${highM} milyon TL`;
     }
 
     this.renderSimulatorCompetitorToggles();
@@ -572,7 +574,7 @@ const App = {
 
   getTargetTenderConfigFromUI() {
     return {
-      title: document.getElementById('simTitle')?.value || 'Hedef DSİ İhalesi',
+      title: document.getElementById('simTitle')?.value || 'DSİ ihalesi',
       regionId: document.getElementById('simRegion')?.value || 'DSI-05',
       subeId: document.getElementById('simBranch')?.value || 'ALL',
       workGroup: document.getElementById('simWorkGroup')?.value || 'A/III',
@@ -639,13 +641,13 @@ const App = {
     }
 
     const mk = result.market;
-    basis.textContent = `Bu sonuç bir tahmindir. Teklif dağılımı, bütün teklifleri bilinen ${mk.tenderCount} DSİ ihalesindeki ${mk.bidCount} tekliften alındı` +
+    basis.textContent = `Sonuçlar tahmindir. Teklif dağılımı, bütün teklifleri bilinen ${mk.tenderCount.toLocaleString('tr-TR')} DSİ ihalesindeki ${mk.bidCount.toLocaleString('tr-TR')} teklife dayanır` +
       (mk.workGroup ? ` (yalnız ${mk.workGroup} iş grubu). ` : ' (bütün iş grupları). ') +
-      (mk.adjustedForBidCount ? `Bu listelere göre ${mk.adjustedForBidCount} teklifli ihalede ortalama indirim` : 'Ortalama indirim') +
-      ` %${this.formatNumber(mk.meanDiscountPct, 1)}; listelerde ihale başına ${mk.minBidCount}–${mk.maxBidCount} teklif.` +
-      (mk.halfLifeMonths ? ' Yakın tarihli ihaleler daha çok sayıldı.' : '') +
-      (mk.tenderCount < 10 ? ' Örnek az olduğu için aralıklar geniştir.' : '') +
-      ' Kazanma olasılıkları geçmiş ihalelerin sonuçlarına göre ayarlandı; 2025–2026 sınamasında program ortalama %15 gösterirken gerçekleşen %13 oldu.';
+      (mk.adjustedForBidCount ? `${mk.adjustedForBidCount} teklifli bir ihalede ortalama indirim` : 'Ortalama indirim') +
+      ` %${this.formatNumber(mk.meanDiscountPct, 1)} olarak hesaplanmıştır.` +
+      (mk.halfLifeMonths ? ' Yakın tarihli ihalelere daha fazla ağırlık verilir.' : '') +
+      (mk.tenderCount < 10 ? ' Kayıt sayısı az olduğundan sonuçların belirsizliği yüksektir.' : '') +
+      ' Olasılık ve risk oranları geçmiş ihalelerin sonuçlarına göre ayarlanmıştır. 2025–2026 ihalelerinde önerilen teklif için hesaplanan ve gerçekleşen oranlar: kazanma %15 ve %13, sınır değerin altında kalma %8 ve %8.';
 
     const setText = (id, text) => { document.getElementById(id).textContent = text; };
     for (const [key, id] of [['safe', 'Safe'], ['optimal', 'Opt'], ['aggressive', 'Agg']]) {
@@ -657,7 +659,7 @@ const App = {
     }
 
     const [rangeFrom, rangeTo] = result.optimalRangePct;
-    setText('resOptDesc', `Kazanma olasılığının en yüksek olduğu aralığın ortası. %${this.formatNumber(rangeFrom, 1)}–%${this.formatNumber(rangeTo, 1)} indirim arasında olasılık birbirine yakın.`);
+    setText('resOptDesc', `Kazanma olasılığının en yüksek olduğu aralığın ortasıdır. %${this.formatNumber(rangeFrom, 1)} ile %${this.formatNumber(rangeTo, 1)} arasındaki indirimlerde olasılık birbirine yakındır.`);
 
     const b = result.boundaryStats;
     setText('resSdBadge', `N = ${this.formatNumber(result.nCoeff)} • ${result.rivalCount + 1} teklif`);
@@ -671,11 +673,11 @@ const App = {
     this.drawStrategyChart(result);
 
     document.getElementById('simCompetitorResultsBody').innerHTML = result.namedResults.length === 0
-      ? '<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:14px;">Katılacağını işaretlediğiniz firma yok; bütün rakip teklifler genel dağılımla üretildi.</td></tr>'
+      ? '<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:14px;">Seçilen firma bulunmamaktadır. Bütün teklifler genel dağılıma göre hesaplanmıştır.</td></tr>'
       : result.namedResults.map(p => `
         <tr>
           <td style="font-weight:700; color:var(--corp-navy);">${this.escapeHtml(p.shortName)}</td>
-          <td>${p.isSufficient ? `Kendi geçmişi (${p.pricedTenderCount} ihale)` : 'Genel dağılım (firma verisi yetersiz)'}</td>
+          <td>${p.isSufficient ? `Firmanın ${p.pricedTenderCount} teklif kaydı` : 'Genel dağılım (firma kaydı yetersiz)'}</td>
           <td style="font-weight:700; color:#b45309;">${this.formatDiscountText(p.simulatedMeanDiscountPct)}</td>
           <td>${this.formatMillionsTL(p.simulatedBidRange[0])} – ${this.formatMillionsTL(p.simulatedBidRange[1])}</td>
           <td style="font-weight:700;">%${this.formatNumber(p.simulatedWinProbPct, 1)}</td>
@@ -740,7 +742,7 @@ const App = {
       ctx.moveTo(x, padTop);
       ctx.lineTo(x, padTop + plotH);
       ctx.stroke();
-      ctx.fillText(`%${d} İndirim`, x - 28, height - 10);
+      ctx.fillText(`%${d}`, x - 12, height - 10);
     }
 
     // 1. Sınır Değer Altı Elenme Riski Eğrisi (Koyu Kırmızı)
@@ -829,17 +831,17 @@ const App = {
     const website = this.normalizeWebsiteUrl(rawWebsite);
 
     if (rawWebsite.trim() && !website) {
-      alert('Geçerli bir internet sayfası adresi giriniz (Örn: https://www.firma.com.tr).');
+      alert('Geçerli bir internet adresi giriniz (örnek: https://www.firma.com.tr).');
       return;
     }
 
     if (!name) {
-      alert('Lütfen firmanın resmi ticaret ünvanını giriniz.');
+      alert('Firmanın ticaret unvanını giriniz.');
       return;
     }
 
     if (!sourceRef) {
-      alert('Lütfen bilginin kaynağını yazınız (İKN, KİK karar numarası, Ticaret Sicil Gazetesi sayısı veya haberin adı ve tarihi).');
+      alert('Bilginin kaynağını yazınız (İKN, KİK karar numarası, Ticaret Sicil Gazetesi sayısı veya haberin adı ve tarihi).');
       return;
     }
 
@@ -969,7 +971,7 @@ const App = {
 
     const countBadge = document.getElementById('competitorListCountBadge');
     if (countBadge) {
-      countBadge.textContent = `${filtered.length} / ${enriched.length} Firma`;
+      countBadge.textContent = `${filtered.length.toLocaleString('tr-TR')} / ${enriched.length.toLocaleString('tr-TR')} firma`;
     }
 
     if (filtered.length > 0 && !filtered.some(x => x.comp.id === this.selectedCompetitorId)) {
@@ -984,7 +986,7 @@ const App = {
         : this.getRegionName(this.competitorRegionFilter);
       listContainer.innerHTML = `
         <div style="padding:18px; text-align:center; color:var(--text-muted); border:1px dashed var(--border-color); border-radius:6px;">
-          Seçilen filtreler (${this.escapeHtml(filterDesc)}) için kayıtlı rakip firma bulunmamaktadır.
+          Seçilen filtreler (${this.escapeHtml(filterDesc)}) için kayıtlı firma bulunmamaktadır.
           <div style="margin-top:8px;">
             <button class="btn btn-secondary btn-sm" onclick="document.getElementById('competitorSearchInput').value=''; document.getElementById('competitorOriginFilter').value='ALL'; document.getElementById('competitorRegionFilterSelect').value='ALL'; App.onCompetitorRegionFilterChanged('ALL');">
               Filtreleri Temizle ve Tüm Firmaları Göster
@@ -997,7 +999,7 @@ const App = {
         const isSelected = c.id === this.selectedCompetitorId;
         const originBadge = isOfficial
           ? '<span class="badge badge-verified" style="font-size:10px; padding:1px 6px;">EKAP / KİK</span>'
-          : `<span class="badge badge-amber" style="font-size:10px; padding:1px 6px;">${isDsiWeb ? 'DSİ sayfası + ikincil' : 'İkincil kaynak'}</span>`;
+          : `<span class="badge badge-amber" style="font-size:10px; padding:1px 6px;">${isDsiWeb ? 'DSİ sayfası ve ikincil kaynak' : 'İkincil kaynak'}</span>`;
 
         const regionBadges = (prof.regionalBreakdown || [])
           .slice(0, 4)
@@ -1010,7 +1012,7 @@ const App = {
 
         const dsiLinkUrl = this.normalizeWebsiteUrl(c.dsiSourceUrl);
         const dsiSourcePill = dsiLinkUrl
-          ? `<a href="${this.escapeHtml(dsiLinkUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation(); return App.openExternalUrl(this.href);" class="btn btn-secondary btn-sm" style="font-size:10.5px; padding:2px 7px; text-decoration:none; background:#ecfdf5; color:#047857; border-color:#a7f3d0;" title="DSİ Bölge Resmi Sayfasını Chrome'da Aç">🏛 DSİ Sayfası</a>`
+          ? `<a href="${this.escapeHtml(dsiLinkUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation(); return App.openExternalUrl(this.href);" class="btn btn-secondary btn-sm" style="font-size:10.5px; padding:2px 7px; text-decoration:none; background:#ecfdf5; color:#047857; border-color:#a7f3d0;" title="DSİ bölge sayfasını açar">DSİ Sayfası</a>`
           : '';
 
         return `
@@ -1032,7 +1034,7 @@ const App = {
               Merkez: ${this.escapeHtml(c.hqCity || 'Bilinmiyor')} • Gruplar: ${this.escapeHtml((c.workGroups || []).join(', ') || '-')}
             </div>
             <div style="margin-top:5px; display:flex; flex-wrap:wrap; gap:4px; align-items:center;">
-              ${regionBadges || '<span style="font-size:11px; color:var(--text-muted);">Bölge Belirtilmedi</span>'}
+              ${regionBadges || '<span style="font-size:11px; color:var(--text-muted);">Bölge belirtilmedi</span>'}
               ${branchBadges}
               ${this.renderWebsiteButtonsHtml(c, true)}
               ${dsiSourcePill}
@@ -1055,13 +1057,13 @@ const App = {
     const rawUrl = (inputEl?.value || '').trim();
     const normalized = this.normalizeWebsiteUrl(rawUrl);
     if (!normalized) {
-      alert('Lütfen geçerli bir internet sayfası linki giriniz (Örn: https://www.firmaadi.com.tr).');
+      alert('Geçerli bir internet adresi giriniz (örnek: https://www.firmaadi.com.tr).');
       return;
     }
 
     if (resultEl) {
       resultEl.style.display = 'block';
-      resultEl.innerHTML = `<div style="padding:10px; font-size:12.5px; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px;">⏳ <strong>${this.escapeHtml(normalized)}</strong> kurumsal sayfası taranıyor (Hakkımızda / Projeler / İletişim alt sayfaları dahil)...</div>`;
+      resultEl.innerHTML = `<div style="padding:10px; font-size:12.5px; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px;"><strong>${this.escapeHtml(normalized)}</strong> sitesi okunuyor</div>`;
     }
 
     try {
@@ -1072,10 +1074,10 @@ const App = {
       });
       const data = await resp.json().catch(() => null);
       if (!resp.ok || !data || !data.ok) {
-        const errMsg = (data && data.error) ? data.error : 'Web sayfası sorgulanırken bağlantı hatası oluştu.';
+        const errMsg = (data && data.error) ? data.error : 'Siteye bağlanılamadı.';
         if (resultEl) {
           resultEl.style.display = 'block';
-          resultEl.innerHTML = `<div style="padding:10px; font-size:12.5px; color:#991b1b; background:#fef2f2; border:1px solid #fecaca; border-radius:6px;">⚠️ <strong>Sorgulama Tamamlanamadı:</strong> ${this.escapeHtml(errMsg)}</div>`;
+          resultEl.innerHTML = `<div style="padding:10px; font-size:12.5px; color:#991b1b; background:#fef2f2; border:1px solid #fecaca; border-radius:6px;"><strong>Sorgulama tamamlanamadı:</strong> ${this.escapeHtml(errMsg)}</div>`;
         } else {
           alert(errMsg);
         }
@@ -1091,7 +1093,7 @@ const App = {
         if (nameEl && !nameEl.value.trim() && p.detectedCompanyName) nameEl.value = p.detectedCompanyName;
         if (shortEl && !shortEl.value.trim() && p.detectedCompanyName) shortEl.value = p.detectedCompanyName;
         if (cityEl && p.detectedCity) cityEl.value = p.detectedCity;
-        if (srcEl && !srcEl.value.trim()) srcEl.value = `Firma Web Sitesi (${p.domain || normalized})`;
+        if (srcEl && !srcEl.value.trim()) srcEl.value = `Firmanın internet sitesi (${p.domain || normalized})`;
       }
 
       if (compId && data.updatedCompetitorId) {
@@ -1102,10 +1104,10 @@ const App = {
       if (targetResult) {
         const kwHtml = (p.sectorKeywords || []).length > 0
           ? p.sectorKeywords.map(k => `<span class="badge badge-blue" style="font-size:10.5px;">${this.escapeHtml(k)}</span>`).join(' ')
-          : '<span style="color:var(--text-muted); font-size:11.5px;">Belirgin su/altyapı etiketi saptanmadı</span>';
+          : '<span style="color:var(--text-muted); font-size:11.5px;">Su veya altyapı işlerine ilişkin ifade bulunamadı</span>';
         const projHtml = (p.projectMentions || []).length > 0
           ? `<ul style="margin:6px 0 0 18px; font-size:12px;">${p.projectMentions.map(pm => `<li>${this.escapeHtml(pm)}</li>`).join('')}</ul>`
-          : '<div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Web sitesi metninde doğrudan proje başlığı eşleşmedi.</div>';
+          : '<div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Sitede proje adı bulunamadı.</div>';
 
         const matchedLocal = (this.db?.competitors || []).find(c =>
           this.getCompetitorWebsites(c).some(w => this.extractDomainLabel(w.url) === this.extractDomainLabel(p.url))
@@ -1116,24 +1118,24 @@ const App = {
           <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:6px; padding:12px;">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
               <div>
-                <strong style="color:#14532d; font-size:14px;">✅ ${this.escapeHtml(p.detectedCompanyName || p.title || p.domain)}</strong>
+                <strong style="color:#14532d; font-size:14px;">${this.escapeHtml(p.detectedCompanyName || p.title || p.domain)}</strong>
                 <div style="font-size:12px; color:#166534; margin-top:2px;">
-                  Sayfa Başlığı: ${this.escapeHtml(p.title || '-')} • İl: <strong>${this.escapeHtml(p.detectedCity || 'Belirtilmedi')}</strong> • Taranan Alt Sayfa: ${p.subpagesScanned || 0}
+                  Sayfa başlığı: ${this.escapeHtml(p.title || '-')} • İl: <strong>${this.escapeHtml(p.detectedCity || 'Belirtilmedi')}</strong> • Okunan alt sayfa: ${p.subpagesScanned || 0}
                 </div>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <a href="${this.escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" onclick="return App.openExternalUrl(this.href);" class="btn btn-secondary btn-sm" style="font-size:11px; text-decoration:none;">Chrome'da Aç</a>
-                ${matchedLocal ? `<button class="btn btn-primary btn-sm" style="font-size:11px;" onclick="App.selectCompetitor('${matchedLocal.id}')">Kayıtlı Rakibi Aç (${this.escapeHtml(matchedLocal.shortName)})</button>` : `<button class="btn btn-emerald btn-sm" style="font-size:11px;" onclick="App.prefillCompetitorFromInspect('${this.escapeHtml(p.url)}', '${this.escapeHtml(p.detectedCompanyName || '')}', '${this.escapeHtml(p.detectedCity || '')}')">+ Yeni Rakip Formuna Aktar</button>`}
+                <a href="${this.escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer" onclick="return App.openExternalUrl(this.href);" class="btn btn-secondary btn-sm" style="font-size:11px; text-decoration:none;">Siteyi Aç</a>
+                ${matchedLocal ? `<button class="btn btn-primary btn-sm" style="font-size:11px;" onclick="App.selectCompetitor('${matchedLocal.id}')">Firma Kaydını Aç (${this.escapeHtml(matchedLocal.shortName)})</button>` : `<button class="btn btn-emerald btn-sm" style="font-size:11px;" onclick="App.prefillCompetitorFromInspect('${this.escapeHtml(p.url)}', '${this.escapeHtml(p.detectedCompanyName || '')}', '${this.escapeHtml(p.detectedCity || '')}')">Firma Formuna Aktar</button>`}
               </div>
             </div>
             <div style="font-size:12px; margin-top:8px; color:var(--text-primary);">
               <strong>İletişim:</strong> ${(p.phones || []).join(', ') || 'Telefon bulunamadı'} | <strong>E-posta:</strong> ${(p.emails || []).join(', ') || 'E-posta bulunamadı'}
             </div>
             <div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:4px; align-items:center;">
-              <strong style="font-size:11.5px;">Su/İnşaat Alanları:</strong> ${kwHtml}
+              <strong style="font-size:11.5px;">İlgili çalışma alanları:</strong> ${kwHtml}
             </div>
             <div style="margin-top:6px;">
-              <strong style="font-size:11.5px;">Web Sitesinde Tespit Edilen Proje / Referans İzleri:</strong>
+              <strong style="font-size:11.5px;">Sitede adı geçen projeler:</strong>
               ${projHtml}
             </div>
           </div>
@@ -1142,7 +1144,7 @@ const App = {
     } catch (err) {
       if (resultEl) {
         resultEl.style.display = 'block';
-        resultEl.innerHTML = `<div style="padding:10px; font-size:12.5px; color:#991b1b; background:#fef2f2; border:1px solid #fecaca; border-radius:6px;">⚠️ Sunucuya ulaşılamadı: ${this.escapeHtml(err?.message || 'Bilinmeyen hata')}</div>`;
+        resultEl.innerHTML = `<div style="padding:10px; font-size:12.5px; color:#991b1b; background:#fef2f2; border:1px solid #fecaca; border-radius:6px;">Sunucuya ulaşılamadı: ${this.escapeHtml(err?.message || 'Bilinmeyen hata')}</div>`;
       }
     }
   },
@@ -1159,7 +1161,7 @@ const App = {
     if (sEl && firmName) sEl.value = firmName;
     if (cEl && city) cEl.value = city;
     if (wEl && url) wEl.value = url;
-    if (srcEl && !srcEl.value.trim()) srcEl.value = `Firma Kurumsal Web Sitesi (${this.extractDomainLabel(url)})`;
+    if (srcEl && !srcEl.value.trim()) srcEl.value = `Firmanın internet sitesi (${this.extractDomainLabel(url)})`;
     box?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   },
 
@@ -1184,7 +1186,7 @@ const App = {
 
     const officialSourceOptionsHtml = (typeof OFFICIAL_SOURCE_TYPES !== 'undefined')
       ? OFFICIAL_SOURCE_TYPES.map(s => `<option value="${s.code}">${s.label}</option>`).join('')
-      : `<option value="KIK_KARAR">Kamu İhale Kurulu (KİK) Resmi Uyuşmazlık Kararı (kik.gov.tr)</option>`;
+      : `<option value="KIK_KARAR">Kamu İhale Kurulu (KİK) kararı</option>`;
 
     const signalsListHtml = (comp.signals || []).length === 0
       ? `<div style="color:var(--text-muted); font-size:12.5px; padding:8px 0;">Bu firma için kayıtlı durum bilgisi yok.</div>`
@@ -1200,7 +1202,7 @@ const App = {
                   </span>
                   <div style="font-size:13px; color:var(--text-primary); margin-top:5px;">${this.escapeHtml(s.note)}</div>
                   <div style="font-size:11.5px; color:#1e40af; margin-top:3px;">
-                    Kaynak: <strong>${this.escapeHtml(s.source)}</strong> • Bölge: <strong>${this.getRegionName(s.regionId)}</strong> • Tarih: ${s.date}
+                    Kaynak: <strong>${this.escapeHtml(s.source)}</strong> • Bölge: <strong>${this.getRegionName(s.regionId)}</strong> • Tarih: ${this.formatDate(s.date)}
                   </div>
                 </div>
                 <button class="btn btn-danger btn-sm" onclick="App.deleteCompetitorSignal('${comp.id}', '${s.id}')">Kaldır</button>
@@ -1210,7 +1212,7 @@ const App = {
         }).join('');
 
     const regionalBreakdownHtml = (prof.regionalBreakdown || []).length === 0
-      ? `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Kayıtlı bölge faaliyeti bulunmamaktadır.</td></tr>`
+      ? `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Bölge kaydı bulunmamaktadır.</td></tr>`
       : (prof.regionalBreakdown || []).map(rb => `
           <tr>
             <td>
@@ -1222,19 +1224,19 @@ const App = {
             <td><strong>${rb.tenderCount}</strong> İhale (<strong>${rb.winCount}</strong> Kazanılan)</td>
             <td>
               <strong style="color:#b45309;">${this.formatDiscountText(rb.avgDiscountPct)}</strong>
-              <div style="font-size:11px; color:var(--text-muted);">SD Farkı: ${this.formatSignedPct(rb.avgRelToSdPct)}</div>
+              <div style="font-size:11px; color:var(--text-muted);">Sınır değere göre: ${this.formatSignedPct(rb.avgRelToSdPct)}</div>
             </td>
             <td>
               <span style="font-weight:700;">${rb.wonVolumeTL > 0 ? this.formatTL(rb.wonVolumeTL) : (rb.totalBidVolumeTL > 0 ? this.formatTL(rb.totalBidVolumeTL) : '-')}</span>
               <div style="margin-top:3px;">
-                <button class="btn btn-secondary btn-sm" style="padding:2px 7px; font-size:11px;" onclick="App.openRegionFromCompetitor('${rb.regionId}')">Bölge Analizine Git</button>
+                <button class="btn btn-secondary btn-sm" style="padding:2px 7px; font-size:11px;" onclick="App.openRegionFromCompetitor('${rb.regionId}')">Bölgeyi İncele</button>
               </div>
             </td>
           </tr>
         `).join('');
 
     const branchBreakdownHtml = (prof.branchBreakdown || []).length === 0
-      ? `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Kayıtlı DSİ şube faaliyeti bulunmamaktadır.</td></tr>`
+      ? `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Şube kaydı bulunmamaktadır.</td></tr>`
       : (prof.branchBreakdown || []).map(bb => `
           <tr>
             <td>
@@ -1277,8 +1279,8 @@ const App = {
     const wp = comp.websiteProfile;
     const savedProfileHtml = wp ? `
       <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:6px; padding:10px 12px; margin-bottom:10px; font-size:12px;">
-        <strong>🌐 Kayıtlı Web Profili (${this.escapeHtml(wp.domain || '')} — ${this.escapeHtml(wp.inspectedAt || '')}):</strong>
-        ${wp.detectedCompanyName ? `<div>Ünvan: <strong>${this.escapeHtml(wp.detectedCompanyName)}</strong>${wp.detectedCity ? ` (${this.escapeHtml(wp.detectedCity)})` : ''}</div>` : ''}
+        <strong>İnternet sitesi bilgileri (${this.escapeHtml(wp.domain || '')} — ${this.formatDate(wp.inspectedAt)}):</strong>
+        ${wp.detectedCompanyName ? `<div>Unvan: <strong>${this.escapeHtml(wp.detectedCompanyName)}</strong>${wp.detectedCity ? ` (${this.escapeHtml(wp.detectedCity)})` : ''}</div>` : ''}
         <div>İletişim: ${(wp.phones || []).join(', ') || '-'} | E-posta: ${(wp.emails || []).join(', ') || '-'}</div>
         ${(wp.sectorKeywords || []).length ? `<div style="margin-top:4px;">Alanlar: ${wp.sectorKeywords.map(k => `<span class="badge badge-blue" style="font-size:10px; margin-right:3px;">${this.escapeHtml(k)}</span>`).join('')}</div>` : ''}
       </div>
@@ -1295,22 +1297,22 @@ const App = {
             Merkez: ${this.escapeHtml(comp.hqCity || 'Bilinmiyor')} • Vergi no: ${this.escapeHtml(comp.taxId || 'Bilinmiyor')} • Teklif eğilimi: <strong style="color:#1d4ed8;">${this.escapeHtml(prof.archetype)}</strong>
           </div>
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px;">
-            ${this.renderWebsiteButtonsHtml(comp, false) || '<span style="font-size:11.5px; color:var(--text-muted);">Kayıtlı kurumsal web sayfası henüz eklenmedi</span>'}
-            ${dsiLinkClean ? `<a href="${this.escapeHtml(dsiLinkClean)}" target="_blank" rel="noopener noreferrer" onclick="return App.openExternalUrl(this.href);" class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px; text-decoration:none; background:#ecfdf5; color:#047857; border-color:#a7f3d0;">🏛 DSİ Bölge Sayfası</a>` : ''}
-            ${webSourceClean ? `<a href="${this.escapeHtml(webSourceClean)}" target="_blank" rel="noopener noreferrer" onclick="return App.openExternalUrl(this.href);" class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px; text-decoration:none;">🔗 Kaynak sayfa</a>` : ''}
+            ${this.renderWebsiteButtonsHtml(comp, false) || '<span style="font-size:11.5px; color:var(--text-muted);">İnternet adresi kayıtlı değil</span>'}
+            ${dsiLinkClean ? `<a href="${this.escapeHtml(dsiLinkClean)}" target="_blank" rel="noopener noreferrer" onclick="return App.openExternalUrl(this.href);" class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px; text-decoration:none; background:#ecfdf5; color:#047857; border-color:#a7f3d0;">DSİ Bölge Sayfası</a>` : ''}
+            ${webSourceClean ? `<a href="${this.escapeHtml(webSourceClean)}" target="_blank" rel="noopener noreferrer" onclick="return App.openExternalUrl(this.href);" class="btn btn-secondary btn-sm" style="font-size:11px; padding:2px 8px; text-decoration:none;">Kaynak Sayfa</a>` : ''}
           </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button class="btn btn-secondary btn-sm" onclick="App.openOfficialKikDecisionsPortal()">KİK Kurul Kararı Sorgula</button>
-          <button class="btn btn-secondary btn-sm" onclick="App.openOfficialEkapPortal()">EKAP İhale Sorgula</button>
+          <button class="btn btn-secondary btn-sm" onclick="App.openOfficialKikDecisionsPortal()">KİK Karar Sorgulama</button>
+          <button class="btn btn-secondary btn-sm" onclick="App.openOfficialEkapPortal()">EKAP İhale Arama</button>
         </div>
       </div>
 
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:#f8fafc; border:1px solid var(--border-color); padding:8px 12px; border-radius:6px; margin-bottom:10px;">
-        <span style="font-size:12px; font-weight:700; color:var(--corp-navy);">🌐 Firma İnternet Sayfası:</span>
+        <span style="font-size:12px; font-weight:700; color:var(--corp-navy);">İnternet adresi:</span>
         <input type="url" id="detailCompWebsiteInput" value="${this.escapeHtml(comp.website || '')}" placeholder="https://www.firmaadi.com.tr" style="flex:1 1 220px; min-width:170px; padding:5px 9px; font-size:12px;">
-        <button class="btn btn-secondary btn-sm" onclick="App.updateCompetitorWebsite('${comp.id}')">Web Sitesini Kaydet</button>
-        <button class="btn btn-primary btn-sm" onclick="App.inspectCompetitorWebsite('detailCompWebsiteInput', '${comp.id}')">🔍 Sitesinden Bilgileri Sorgula</button>
+        <button class="btn btn-secondary btn-sm" onclick="App.updateCompetitorWebsite('${comp.id}')">Adresi Kaydet</button>
+        <button class="btn btn-primary btn-sm" onclick="App.inspectCompetitorWebsite('detailCompWebsiteInput', '${comp.id}')">Siteden Sorgula</button>
       </div>
       <div id="detailWebsiteInspectResult" style="display:none; margin-bottom:10px;"></div>
       ${savedProfileHtml}
@@ -1319,12 +1321,12 @@ const App = {
 
       <div class="form-row-3" style="margin-bottom:14px;">
         <div style="background:#f8fafc; padding:12px; border-radius:6px; border:1px solid var(--border-color);">
-          <div style="font-size:11.5px; color:var(--text-secondary); font-weight:600;">Geçmiş ortalama indirimi</div>
+          <div style="font-size:11.5px; color:var(--text-secondary); font-weight:600;">Ortalama indirim</div>
           <div style="font-size:19px; font-weight:800; color:var(--corp-navy); margin-top:2px;">${this.formatDiscountText(prof.historicalMeanDiscountPct)}</div>
           <div style="font-size:11.5px; color:var(--text-muted);">${prof.pricedTenderCount} ihaleden${prof.historicalStdDiscountPct === null ? '' : `, standart sapma ${this.formatNumber(prof.historicalStdDiscountPct)} puan`}</div>
         </div>
         <div style="background:#f8fafc; padding:12px; border-radius:6px; border:1px solid var(--border-color);">
-          <div style="font-size:11.5px; color:var(--text-secondary); font-weight:600;">Sınır değere göre farkı</div>
+          <div style="font-size:11.5px; color:var(--text-secondary); font-weight:600;">Sınır değere göre fark</div>
           <div style="font-size:19px; font-weight:800; color:#15803d; margin-top:2px;">${this.formatSignedPct(prof.relToSdMeanPct)}</div>
           <div style="font-size:11.5px; color:var(--text-muted);">Sınır değeri bilinen ${prof.sdTenderCount} ihaleden</div>
         </div>
@@ -1339,17 +1341,17 @@ const App = {
 
       <div style="margin-bottom:16px;">
         <div style="font-size:13.5px; font-weight:700; margin-bottom:8px; color:var(--corp-navy);">
-          Firmanın İş Yaptığı DSİ Bölge Müdürlükleri ve Bölgesel Teklif Analizi
+          Bölge Müdürlüklerine Göre Kayıtlar
         </div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>DSİ Bölge Müdürlüğü</th>
-                <th>Bölgedeki Konumu</th>
-                <th>İhale / Kazanma</th>
-                <th>Bölge Ort. İndirimi</th>
-                <th>Sözleşme / Teklif Hacmi</th>
+                <th>Bölgedeki Durumu</th>
+                <th>İhale / Kazanılan</th>
+                <th>Ortalama İndirim</th>
+                <th>Sözleşme veya Teklif Toplamı</th>
               </tr>
             </thead>
             <tbody>${regionalBreakdownHtml}</tbody>
@@ -1359,16 +1361,16 @@ const App = {
 
       <div style="margin-bottom:16px;">
         <div style="font-size:13.5px; font-weight:700; margin-bottom:8px; color:var(--corp-navy);">
-          Firmanın İş Yaptığı DSİ Şube Müdürlükleri Kırılımı
+          Şube Müdürlüklerine Göre Kayıtlar
         </div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>DSİ Şube Müdürlüğü</th>
-                <th>Şubedeki Konumu</th>
-                <th>İhale / Kazanma</th>
-                <th>Şube Ort. İndirimi</th>
+                <th>Şubedeki Durumu</th>
+                <th>İhale / Kazanılan</th>
+                <th>Ortalama İndirim</th>
                 <th>İşlem</th>
               </tr>
             </thead>
@@ -1379,12 +1381,12 @@ const App = {
 
       <div style="margin-top:16px; margin-bottom:16px;">
         <div style="font-size:13.5px; font-weight:700; margin-bottom:8px; color:var(--corp-navy);">
-          Firmanın durum bilgileri
+          Durum Bilgileri
         </div>
         ${signalsListHtml}
 
         <div style="background:#f8fafc; padding:14px; border-radius:6px; border:1px solid var(--border-color); margin-top:10px;">
-          <div style="font-size:12.5px; font-weight:700; color:var(--corp-navy); margin-bottom:8px;">+ Yeni durum bilgisi ekle</div>
+          <div style="font-size:12.5px; font-weight:700; color:var(--corp-navy); margin-bottom:8px;">Durum Bilgisi Ekle</div>
           <div class="form-row-2">
             <div class="form-group">
               <label>Durum Türü</label>
@@ -1397,7 +1399,7 @@ const App = {
           </div>
           <div class="form-row-2">
             <div class="form-group">
-              <label>Belge / İKN / KİK karar no *</label>
+              <label>Belge, İKN veya KİK karar numarası *</label>
               <input type="text" id="newSigSource" placeholder="Örn: KİK Karar No: 2024/UY.II-553 veya İKN: 2023/1241906">
             </div>
             <div class="form-group">
@@ -1405,7 +1407,7 @@ const App = {
               <input type="text" id="newSigNote" placeholder="Örn: İKN 2023/1241906 ihalesinde sözleşme imzalandı">
             </div>
           </div>
-          <p style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px;">Etki puanları varsayımdır, geçmiş verilerden hesaplanmadı. 12 aydan eski bilgiler hesaba katılmaz.</p>
+          <p style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px;">Etki puanları varsayımdır; geçmiş verilerden hesaplanmamıştır. 12 aydan eski bilgiler hesaba katılmaz.</p>
           <button class="btn btn-primary btn-sm" onclick="App.addCompetitorSignal('${comp.id}')">
             Durum Bilgisini Kaydet
           </button>
@@ -1413,13 +1415,13 @@ const App = {
       </div>
 
       <div>
-        <div style="font-size:13.5px; font-weight:700; margin-bottom:8px; color:var(--corp-navy);">Firmanın kayıtlı DSİ ihaleleri</div>
+        <div style="font-size:13.5px; font-weight:700; margin-bottom:8px; color:var(--corp-navy);">Kayıtlı İhaleler</div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>İKN ve Tarih</th>
-                <th>DSİ İhale Adı ve Bölgesi</th>
+                <th>İhale Adı ve Bölgesi</th>
                 <th>Teklif Tutarı</th>
                 <th>İndirim (%)</th>
                 <th>Sonuç</th>
@@ -1469,7 +1471,7 @@ const App = {
     const simTitle = document.getElementById('simTitle');
     if (simTitle) {
       const bName = (subeIdOverride && subeIdOverride !== 'ALL') ? this.getBranchName(subeIdOverride) : this.getRegionName(regId);
-      simTitle.value = `${bName} Yeni Yapım İhalesi`;
+      simTitle.value = `${bName} yapım ihalesi`;
     }
     const btn = document.querySelector('[data-tab="tab-simulator"]');
     this.switchTab('tab-simulator', btn);
@@ -1485,7 +1487,7 @@ const App = {
     // 1. Üst KPI Kartlarını Güncelle
     const elActiveCount = document.getElementById('regKpiActiveCount');
     if (elActiveCount) {
-      elActiveCount.textContent = `${regSummary.activeRegionCount} Bölge / ${regSummary.activeBranchCount || 0} Şube`;
+      elActiveCount.textContent = `${regSummary.activeRegionCount} bölge, ${regSummary.activeBranchCount || 0} şube`;
     }
     const elActiveSub = document.getElementById('regKpiActiveSub');
     if (elActiveSub) {
@@ -1503,10 +1505,11 @@ const App = {
     const elMultiComp = document.getElementById('regKpiMultiComp');
     const elMultiCompSub = document.getElementById('regKpiMultiCompSub');
     if (elMultiComp) {
-      elMultiComp.textContent = `${regSummary.multiRegionCompetitorCount} Firma`;
+      elMultiComp.textContent = `${regSummary.multiRegionCompetitorCount.toLocaleString('tr-TR')} firma`;
       if (elMultiCompSub) {
-        const names = regSummary.multiRegionCompetitors.map(c => c.shortName).join(', ');
-        elMultiCompSub.textContent = names || 'Birden fazla DSİ bölgesinde iş yapan firmalar';
+        const names = regSummary.multiRegionCompetitors.slice(0, 3).map(c => c.shortName).join(', ');
+        const rest = regSummary.multiRegionCompetitorCount - 3;
+        elMultiCompSub.textContent = (names && rest > 0 ? `${names} ve ${rest} firma daha` : names) || 'Birden fazla bölgede ihaleye katılan firmalar';
       }
     }
 
@@ -1528,7 +1531,7 @@ const App = {
         return `
           <button class="btn ${isSel ? 'btn-primary' : 'btn-secondary'} btn-sm"
             onclick="App.selectRegionalAnalysisRegion('${r.regionId}')">
-            ${r.regionName} (${r.competitorCount} Rakip • ${r.tenderCount} İhale)
+            ${r.regionName} (${r.competitorCount} firma, ${r.tenderCount} ihale)
           </button>
         `;
       }).join('');
@@ -1545,7 +1548,7 @@ const App = {
         adviceBox.innerHTML = `
           <div style="font-size:15px; font-weight:800; color:var(--corp-navy); margin-bottom:6px;">${selectedReg.regionName}</div>
           <div style="font-size:13px; color:var(--text-primary); line-height:1.65;">${this.escapeHtml(selectedReg.summaryText)}</div>
-          <div style="font-size:13px; margin-top:6px;">Görülen sınır değer indirimi aralığı: <strong>${this.formatBand(selectedReg.observedSdBand)}</strong></div>
+          <div style="font-size:13px; margin-top:6px;">Sınır değer indirimi aralığı: <strong>${this.formatBand(selectedReg.observedSdBand)}</strong></div>
         `;
       }
 
@@ -1558,15 +1561,15 @@ const App = {
       const branchTitle = document.getElementById('regionalBranchTableTitle');
       if (branchTitle) {
         const activeBranchesCnt = branchReports.filter(b => b.isActive).length;
-        branchTitle.textContent = `${selectedReg.regionName} Bağlı DSİ Şube Müdürlükleri (${branchReports.length} Şube • ${activeBranchesCnt} şubede kayıt var)`;
+        branchTitle.textContent = `${selectedReg.regionName} Şube Müdürlükleri (${branchReports.length} şube, ${activeBranchesCnt} şubede kayıt var)`;
       }
 
       const branchFilterBadge = document.getElementById('regionalBranchFilterBadge');
       if (branchFilterBadge) {
         branchFilterBadge.innerHTML = activeBranchFilter !== 'ALL'
-          ? `<span class="badge badge-verified">Seçili Şube: ${this.getBranchName(activeBranchFilter)}</span>
+          ? `<span class="badge badge-verified">Seçili şube: ${this.getBranchName(activeBranchFilter)}</span>
              <button class="btn btn-secondary btn-sm" onclick="App.selectRegionalBranchFilter('ALL')">Tüm Şubeleri Göster</button>`
-          : `<span style="font-size:11.5px; color:var(--text-muted);">Şubeye tıklayarak aşağıdaki rakip ve ihale listesini şube bazında süzebilirsiniz</span>`;
+          : `<span style="font-size:11.5px; color:var(--text-muted);">Aşağıdaki listeleri bir şubeye göre süzmek için şubeyi seçiniz</span>`;
       }
 
       const branchTbody = document.getElementById('regionalBranchesTableBody');
@@ -1587,7 +1590,7 @@ const App = {
               <tr style="${isSelBr ? 'background:#dbeafe;' : ''}">
                 <td>
                   <strong style="color:var(--corp-navy);">${br.subeName}</strong>
-                  <div style="font-size:11px; color:var(--text-muted);">Şube Kodu: ${br.subeCode}</div>
+                  <div style="font-size:11px; color:var(--text-muted);">Şube kodu: ${br.subeCode}</div>
                 </td>
                 <td>${br.city}</td>
                 <td><strong>${br.tenderCount}</strong> ihale</td>
@@ -1601,7 +1604,7 @@ const App = {
                 <td>
                   <div style="display:flex; gap:5px;">
                     <button class="btn ${isSelBr ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="App.selectRegionalBranchFilter('${br.subeId}')">
-                      ${isSelBr ? 'Filtre Aktif' : 'Şubeyi Süz'}
+                      ${isSelBr ? 'Seçili' : 'Seç'}
                     </button>
                     <button class="btn btn-secondary btn-sm" onclick="App.openSimulatorForSelectedRegion('${selectedReg.regionId}', '${br.subeId}')">Teklif Hesapla</button>
                   </div>
@@ -1627,13 +1630,13 @@ const App = {
       const compTitle = document.getElementById('regionalCompTableTitle');
       if (compTitle) {
         const unitLabel = activeBranchReport ? activeBranchReport.subeName : selectedReg.regionName;
-        compTitle.textContent = `${unitLabel} Alanında İş Yapan Rakip Firmalar (${filteredRegComps.length} Firma)`;
+        compTitle.textContent = `${unitLabel} firmaları (${filteredRegComps.length})`;
       }
 
       const compTbody = document.getElementById('regionalCompetitorsTableBody');
       if (compTbody) {
         if (filteredRegComps.length === 0) {
-          compTbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:16px;">Seçilen birim için henüz kayıtlı rakip firma bulunmamaktadır.</td></tr>`;
+          compTbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:16px;">Seçilen birim için kayıtlı firma bulunmamaktadır.</td></tr>`;
         } else {
           compTbody.innerHTML = filteredRegComps.map(c => `
             <tr>
@@ -1646,18 +1649,18 @@ const App = {
               </td>
               <td>
                 <strong>${c.regionTenderCount}</strong> İhale<br>
-                <span style="color:#15803d; font-weight:700;">${c.regionWinCount} Kazanılan Sözleşme</span>
+                <span style="color:#15803d; font-weight:700;">${c.regionWinCount} kazanılan ihale</span>
               </td>
               <td>
                 <div style="font-weight:800; color:#b45309; font-size:14px;">${this.formatDiscountText(c.regionAvgDiscountPct)}</div>
-                <div style="font-size:11px; color:var(--text-muted);">SD Farkı: ${this.formatSignedPct(c.regionAvgRelToSdPct)}</div>
+                <div style="font-size:11px; color:var(--text-muted);">Sınır değere göre: ${this.formatSignedPct(c.regionAvgRelToSdPct)}</div>
               </td>
               <td style="font-weight:700;">
                 ${c.regionWonVolumeTL > 0 ? this.formatTL(c.regionWonVolumeTL) : (c.regionTotalBidVolumeTL > 0 ? this.formatTL(c.regionTotalBidVolumeTL) : '-')}
               </td>
               <td>
                 <button class="btn btn-secondary btn-sm" onclick="App.openCompetitorDetailFromDashboard('${c.competitorId}')">
-                  Firma Detayı
+                  Firmayı İncele
                 </button>
               </td>
             </tr>
@@ -1716,11 +1719,11 @@ const App = {
               <div style="font-size:11.5px; color:var(--text-muted);">Merkez: ${r.city}</div>
             </td>
             <td style="max-width:340px;">
-              ${compBadges || '<span style="color:var(--text-muted); font-size:12px;">Kayıtlı Rakip Yok</span>'}
+              ${compBadges || '<span style="color:var(--text-muted); font-size:12px;">Kayıt yok</span>'}
             </td>
             <td>
               <strong>${r.tenderCount} ihale</strong>
-              <div style="font-size:11.5px; color:var(--text-muted);">Toplam YM: ${this.formatMillionsTL(r.totalApproxCostTL)}</div>
+              <div style="font-size:11.5px; color:var(--text-muted);">Toplam yaklaşık maliyet: ${this.formatMillionsTL(r.totalApproxCostTL)}</div>
             </td>
             <td>
               <strong style="color:#b45309; font-size:14px;">${this.formatDiscountText(r.avgSdDiscountPct)}</strong>
@@ -1753,7 +1756,7 @@ const App = {
     const note = document.getElementById('newSigNote').value.trim();
 
     if (!sourceRef || !note) {
-      alert('Lütfen kaynağı (belge, İKN veya KİK karar numarası) ve açıklamayı yazınız.');
+      alert('Kaynağı (belge, İKN veya KİK karar numarası) ve açıklamayı yazınız.');
       return;
     }
 
@@ -1855,7 +1858,7 @@ const App = {
 
     if (!document.getElementById('tFormListComplete').checked) {
       sdInput.value = 'Hesaplanmadı';
-      auditBox.textContent = 'Sınır değer bütün tekliflere bağlıdır. Tekliflerin tamamını girdiyseniz ilgili kutuyu işaretleyiniz; aksi halde hesaplanmaz.';
+      auditBox.textContent = 'Sınır değer bütün tekliflere bağlıdır. Hesaplanması için tekliflerin tamamını giriniz ve ilgili kutuyu işaretleyiniz.';
       return;
     }
 
@@ -1871,7 +1874,7 @@ const App = {
     const diff = reported ? (Math.abs(reported - calc.boundaryValue) / reported) * 100 : null;
     const diffText = diff === null ? '' : `<div style="margin-top:4px;">Açıklanan sınır değerle fark: <strong>%${this.formatNumber(diff, 3)}</strong>${
       diff > 0.01 ? '. Teklifleri, yaklaşık maliyeti ve N katsayısını kontrol ediniz.' : ' (uyumlu)'}</div>`;
-    auditBox.innerHTML = `<div>C = <strong>${calc.C.toFixed(3)}</strong> | K = <strong>${calc.K.toFixed(3)}</strong> | N = <strong>${calc.nCoeff.toFixed(2)}</strong>
+    auditBox.innerHTML = `<div>C = <strong>${this.formatNumber(calc.C, 3)}</strong> | K = <strong>${this.formatNumber(calc.K, 3)}</strong> | N = <strong>${this.formatNumber(calc.nCoeff)}</strong>
       | 1. ortalama: <strong>${this.formatTL(calc.mean1)}</strong> | 2. ortalama: <strong>${this.formatTL(calc.mean2)}</strong></div>${diffText}`;
   },
 
@@ -1889,11 +1892,11 @@ const App = {
     const bids = this.collectManualFormBids();
 
     if (!/^\d{4}\/\d{4,8}$/.test(ikn) || !title || !date || bids.length === 0) {
-      alert('Lütfen İKN (YYYY/NNNNNN), ihale tarihi, ihale adı ve en az bir teklif giriniz.');
+      alert('İKN (YYYY/NNNNNN), ihale tarihi, ihale adı ve en az bir teklif giriniz.');
       return;
     }
     if (!sourceRef) {
-      alert('Lütfen bilginin kaynağını yazınız (KİK karar no, EKAP ilanı veya haberin adı ve tarihi).');
+      alert('Bilginin kaynağını yazınız (KİK karar numarası, EKAP ilanı veya haberin adı ve tarihi).');
       return;
     }
     if (this.db.tenders.some(t => t.ikn === ikn)) {
@@ -1959,7 +1962,7 @@ Sınır Değer: 407.516.472 TL
   runSmartParser() {
     const raw = document.getElementById('smartParserInput').value.trim();
     if (!raw) {
-      alert('Lütfen okunacak metni kutuya yapıştırınız.');
+      alert('Okunacak metni kutuya yapıştırınız.');
       return;
     }
 
@@ -2033,9 +2036,9 @@ Sınır Değer: 407.516.472 TL
     if (!tbody || !this.db) return;
 
     const statusView = {
-      MATCH: ['badge-verified', 'Hesapla aynı'],
-      MISMATCH: ['badge-rose', 'Hesapla farklı'],
-      NOT_CHECKABLE: ['badge-blue', 'Sınanamadı']
+      MATCH: ['badge-verified', 'Uyumlu'],
+      MISMATCH: ['badge-rose', 'Uyumsuz'],
+      NOT_CHECKABLE: ['badge-blue', 'Kontrol edilemedi']
     };
     // Hesaba girmeyen (inceleme bekleyen) kayıtlar da burada görünür.
     tbody.innerHTML = this.db.tenders.map(t => {
@@ -2169,7 +2172,7 @@ Sınır Değer: 407.516.472 TL
     const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const header = (lines[0] || '').split(';').map(h => h.trim());
     const missing = ['IKN', 'Ihale_Adi', 'Bolge_Kodu', 'Firma_Adi', 'Teklif_TL'].filter(h => !header.includes(h));
-    if (missing.length > 0) return `Dosyada şu sütunlar yok: ${missing.join(', ')}. Örnek şablonu kullanınız.`;
+    if (missing.length > 0) return `Dosyada şu sütunlar bulunmamaktadır: ${missing.join(', ')}. Örnek şablonu kullanınız.`;
 
     const amount = v => knownAmount(EkapSmartParser.parseTurkishNumber(v));
     const known = new Set(this.db.tenders.map(t => t.ikn));
@@ -2234,9 +2237,9 @@ Sınır Değer: 407.516.472 TL
           await this.useDatabase(parsed);
           await this.saveDatabase();
           this.refreshAllViews();
-          alert('Yedek yüklendi.');
+          alert('Yedek yüklenmiştir.');
         } else {
-          alert('Geçersiz yedek dosyası formatı.');
+          alert('Seçilen dosya geçerli bir yedek dosyası değildir.');
         }
       } catch (err) {
         alert('Dosya okunamadı: ' + err.message);
@@ -2284,14 +2287,14 @@ Sınır Değer: 407.516.472 TL
     out.innerHTML = `
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
         <div style="background:#eff6ff; padding:14px; border-radius:6px; border:2px solid #2563eb;">
-          <div style="font-size:11.5px; color:#1e40af; font-weight:800;">HESAPLANAN SINIR DEĞER (SD)</div>
+          <div style="font-size:11.5px; color:#1e40af; font-weight:800;">HESAPLANAN SINIR DEĞER</div>
           <div style="font-size:22px; font-weight:800; color:#0f2942; margin-top:4px;">${this.formatTL(sd)}</div>
-          <div style="font-size:12.5px; color:#15803d; font-weight:700;">Yaklaşık Maliyete Göre İndirim: %${calc.boundaryDiscountPct.toFixed(2)}</div>
+          <div style="font-size:12.5px; color:#15803d; font-weight:700;">Yaklaşık maliyete göre indirim: %${this.formatNumber(calc.boundaryDiscountPct)}</div>
         </div>
         <div style="background:#f8fafc; padding:14px; border-radius:6px; border:1px solid var(--border-color);">
-          <div style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">TEBLİĞ KATSAYILARI (3 BASAMAK YUVARLAMALI)</div>
+          <div style="font-size:11.5px; color:var(--text-secondary); font-weight:700;">KATSAYILAR (3 BASAMAĞA YUVARLANMIŞ)</div>
           <div style="font-size:15px; font-weight:800; color:#b45309; margin-top:6px;">
-            C = ${calc.C.toFixed(3)} &nbsp;|&nbsp; K = ${calc.K.toFixed(3)} &nbsp;|&nbsp; N = ${calc.nCoeff.toFixed(2)}
+            C = ${this.formatNumber(calc.C, 3)} &nbsp;|&nbsp; K = ${this.formatNumber(calc.K, 3)} &nbsp;|&nbsp; N = ${this.formatNumber(calc.nCoeff)}
           </div>
           <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">
             Formül: SD = (K × T_ort,2) / (C × N)
@@ -2300,9 +2303,9 @@ Sınır Değer: 407.516.472 TL
       </div>
 
       <div style="font-size:12.5px; line-height:1.75; background:#f8fafc; padding:12px 14px; border-radius:6px; border:1px solid var(--border-color); margin-bottom:14px;">
-        <div><strong>1. Aşama (%40 – %120 YM Aralığı Kontrolü):</strong> [${this.formatTL(calc.lowerLimit)} – ${this.formatTL(calc.upperLimit)}] aralığında <strong>${calc.stage1Count}</strong> adet geçerli teklif bulundu.</div>
-        <div><strong>1. Aritmetik Ortalama (T_ort,1):</strong> ${this.formatTL(calc.mean1)} &nbsp;|&nbsp; <strong>Standart Sapma (σ):</strong> ${this.formatTL(calc.stdDev)}</div>
-        <div><strong>2. Aşama (T_ort,1 ± σ Aralığı):</strong> Standart sapma aralığında kalan <strong>${calc.stage2Count}</strong> teklifin ortalaması: <strong>T_ort,2 = ${this.formatTL(calc.mean2)}</strong></div>
+        <div><strong>1. Yaklaşık maliyetin %40’ı ile %120’si arasındaki teklifler:</strong> [${this.formatTL(calc.lowerLimit)} – ${this.formatTL(calc.upperLimit)}] aralığında <strong>${calc.stage1Count}</strong> teklif bulunmaktadır.</div>
+        <div><strong>2. Bu tekliflerin ortalaması (T_ort,1):</strong> ${this.formatTL(calc.mean1)} &nbsp;|&nbsp; <strong>Standart sapma (σ):</strong> ${this.formatTL(calc.stdDev)}</div>
+        <div><strong>3. Ortalamadan en çok bir standart sapma uzaktaki teklifler (T_ort,1 ± σ):</strong> Bu aralıktaki <strong>${calc.stage2Count}</strong> teklifin ortalaması: <strong>T_ort,2 = ${this.formatTL(calc.mean2)}</strong></div>
       </div>
 
       <div class="table-wrap">
@@ -2312,7 +2315,7 @@ Sınır Değer: 407.516.472 TL
               <th>Sıra</th>
               <th>Teklif Tutarı</th>
               <th>İndirim Oranı (%)</th>
-              <th>Değerlendirme Sonucu (4734 Md. 38)</th>
+              <th>Sonuç</th>
             </tr>
           </thead>
           <tbody>
@@ -2324,10 +2327,10 @@ Sınır Değer: 407.516.472 TL
                 <tr>
                   <td>${i + 1}. Teklif</td>
                   <td style="font-weight:700;">${this.formatTL(b)}</td>
-                  <td>%${disc.toFixed(2)}</td>
+                  <td>${this.formatDiscountText(disc)}</td>
                   <td>
                     <span class="badge ${isWinner ? 'badge-verified' : (isBelow ? 'badge-rose' : 'badge-blue')}">
-                      ${isWinner ? '1. Sıra — En Avantajlı Geçerli Teklif' : (isBelow ? 'Sınır Değerin Altında (Elendi)' : 'Geçerli Teklif')}
+                      ${isWinner ? 'Sınır değerin üzerindeki en düşük teklif' : (isBelow ? 'Sınır değerin altında' : 'Sınır değerin üzerinde')}
                     </span>
                   </td>
                 </tr>
@@ -2371,11 +2374,11 @@ Sınır Değer: 407.516.472 TL
     const btnMain = document.getElementById('btnSyncRunMain');
     if (btnTop) {
       btnTop.disabled = true;
-      btnTop.textContent = 'Resmi Kaynaklar Taranıyor...';
+      btnTop.textContent = 'Kaynaklar taranıyor';
     }
     if (btnMain) {
       btnMain.disabled = true;
-      btnMain.textContent = 'Resmi KİK & DSİ Kaynakları Taranıyor...';
+      btnMain.textContent = 'Kaynaklar taranıyor';
     }
 
     const ctrl = new AbortController();
@@ -2400,11 +2403,11 @@ Sınır Değer: 407.516.472 TL
       this.renderOfficialSyncPanel(status);
     } catch (err) {
       const msg = err?.name === 'AbortError'
-        ? 'Tarama zaman aşımına uğradı (90 sn). Arka plan taraması devam ediyor olabilir.'
+        ? 'Tarama 90 saniyede tamamlanamadı; arka planda sürüyor olabilir.'
         : (err?.message || 'Bilinmeyen bağlantı hatası');
       const elScans = document.getElementById('syncKpiTotalScans');
       if (elScans) {
-        elScans.textContent = `Tarama uyarısı: ${msg}`;
+        elScans.textContent = `Tarama tamamlanamadı: ${msg}`;
         elScans.style.color = '#b91c1c';
       }
       console.warn('Resmi kaynak taraması uyarısı:', msg);
@@ -2412,11 +2415,11 @@ Sınır Değer: 407.516.472 TL
       clearTimeout(timeoutId);
       if (btnTop) {
         btnTop.disabled = false;
-        btnTop.textContent = '↻ Resmi Kaynakları Şimdi Tara';
+        btnTop.textContent = 'Kaynakları Tara';
       }
       if (btnMain) {
         btnMain.disabled = false;
-        btnMain.textContent = '↻ Şimdi Resmi Kaynakları Tara ve Veritabanını Güncelle';
+        btnMain.textContent = 'Kaynakları Tara';
       }
     }
   },
@@ -2451,7 +2454,7 @@ Sınır Değer: 407.516.472 TL
     const inp = document.getElementById('syncDirectUrlInput');
     const url = inp ? inp.value.trim() : '';
     if (!url) {
-      alert('Lütfen geçerli bir resmi EKAP (ekap.kik.gov.tr) veya DSİ (dsi.gov.tr) bağlantısı giriniz.');
+      alert('Geçerli bir EKAP (ekap.kik.gov.tr) veya DSİ (dsi.gov.tr) bağlantısı giriniz.');
       return;
     }
 
@@ -2470,10 +2473,10 @@ Sınır Değer: 407.516.472 TL
         this.lastObservedSyncTimestamp = status.lastSyncTime || '';
         await this.reloadDatabaseFromServer();
         this.renderOfficialSyncPanel(status);
-        alert('Bağlantı tarandı. Eklenen veya güncellenen kayıtlar aşağıdaki günlükte yazıyor.');
+        alert('Bağlantı okunmuştur. Eklenen veya güncellenen kayıtlar tarama günlüğünde gösterilir.');
       }
     } catch (err) {
-      alert('Bağlantı çekilirken hata oluştu: ' + err.message);
+      alert('Bağlantı okunamadı: ' + err.message);
     }
   },
 
@@ -2486,10 +2489,10 @@ Sınır Değer: 407.516.472 TL
       const compCount = this.db?.competitors?.length || 0;
       const tendCount = this.db?.tenders?.length || 0;
       if (status.isRunning) {
-        topText.textContent = 'Resmi KİK & DSİ Kaynakları Taranıyor...';
+        topText.textContent = 'Kaynaklar taranıyor';
       } else if (status.lastSyncTime) {
         const shortTime = status.lastSyncTime.split(' ')[1] || status.lastSyncTime;
-        topText.textContent = `${tendCount} ihale, ${compCount} firma • Son tarama: ${shortTime}`;
+        topText.textContent = `${tendCount.toLocaleString('tr-TR')} ihale, ${compCount.toLocaleString('tr-TR')} firma • Son tarama: ${shortTime}`;
       }
     }
 
@@ -2504,34 +2507,34 @@ Sınır Değer: 407.516.472 TL
 
     if (elStatus) {
       elStatus.textContent = status.isRunning
-        ? 'Resmi Kaynaklar Taranıyor...'
-        : (status.autoSyncEnabled ? 'Otomatik Tarama Aktif' : 'Manuel Mod (Duraklatıldı)');
+        ? 'Kaynaklar taranıyor'
+        : (status.autoSyncEnabled ? 'Otomatik tarama açık' : 'Otomatik tarama kapalı');
       elStatus.style.color = status.autoSyncEnabled ? '#15803d' : '#b45309';
     }
     if (elLast) {
       elLast.textContent = status.lastSyncTime
-        ? `Son Tarama: ${status.lastSyncTime}`
-        : 'Son Tarama: Başlatılıyor...';
+        ? `Son tarama: ${status.lastSyncTime}`
+        : 'Son tarama: henüz yapılmadı';
     }
     if (elInterval) {
       elInterval.textContent = status.autoSyncEnabled
-        ? `Her ${status.intervalMinutes} Dakikada Bir`
-        : 'Otomatik Tarama Kapalı';
+        ? `${status.intervalMinutes} dakikada bir`
+        : 'Kapalı';
     }
     if (elNext) {
       elNext.textContent = status.nextSyncTime
-        ? `Sonraki Kontrol: ${status.nextSyncTime}`
-        : 'Sonraki Kontrol: Manuel tetikleme bekleniyor';
+        ? `Sonraki tarama: ${status.nextSyncTime}`
+        : 'Sonraki tarama: planlanmadı';
     }
     if (elAdded) {
-      elAdded.textContent = `+${status.totalNewTendersAdded || 0} Yeni İhale / +${status.totalNewCompetitorsAdded || 0} Yeni Firma`;
+      elAdded.textContent = `${status.totalNewTendersAdded || 0} ihale, ${status.totalNewCompetitorsAdded || 0} firma`;
     }
     if (elScans) {
-      elScans.textContent = `Toplam Gerçekleşen Tarama: ${status.totalScansRun || 0} (${status.lastSyncStatus || 'Hazır'})`;
+      elScans.textContent = `Yapılan tarama: ${status.totalScansRun || 0} (${status.lastSyncStatus || 'Hazır'})`;
       elScans.style.color = '';
     }
     if (elEndpoints) {
-      elEndpoints.textContent = `${(status.monitoredEndpointCount || 10) + 27} Resmi Uç Nokta`;
+      elEndpoints.textContent = `${(status.monitoredEndpointCount || 10) + 27} sayfa`;
     }
 
     const autoSel = document.getElementById('syncAutoEnabledSelect');
@@ -2547,7 +2550,7 @@ Sınır Değer: 407.516.472 TL
     const healthBody = document.getElementById('syncSourceHealthBody');
     if (healthBody && Array.isArray(status.sourceHealth)) {
       if (status.sourceHealth.length === 0) {
-        healthBody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:14px;">İlk resmi kaynak taraması yürütülüyor...</td></tr>`;
+        healthBody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:14px;">İlk tarama yapılıyor</td></tr>`;
       } else {
         healthBody.innerHTML = status.sourceHealth.map(h => `
           <tr>
@@ -2571,7 +2574,7 @@ Sınır Değer: 407.516.472 TL
     const annBody = document.getElementById('syncAnnouncementsBody');
     if (annBody && Array.isArray(status.discoveredAnnouncements)) {
       if (status.discoveredAnnouncements.length === 0) {
-        annBody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:14px;">Resmi DSİ ve KİK duyuruları taranıyor...</td></tr>`;
+        annBody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:14px;">Duyurular taranıyor</td></tr>`;
       } else {
         annBody.innerHTML = status.discoveredAnnouncements.map(a => `
           <tr>
@@ -2587,7 +2590,7 @@ Sınır Değer: 407.516.472 TL
             </td>
             <td>
               <a href="${this.escapeHtml(a.url)}" target="_blank" rel="noopener" onclick="App.openExternalUrl('${this.escapeHtml(a.url)}'); return false;" class="btn btn-secondary btn-sm" style="font-size:11px; padding:3px 8px; text-decoration:none;">
-                Resmi Sayfa
+                Sayfayı Aç
               </a>
             </td>
           </tr>
@@ -2599,7 +2602,7 @@ Sınır Değer: 407.516.472 TL
     const logsBody = document.getElementById('syncLogsBody');
     if (logsBody && Array.isArray(status.recentLogs)) {
       if (status.recentLogs.length === 0) {
-        logsBody.innerHTML = `<tr><td colspan="3" style="text-align:center; padding:14px;">Henüz senkronizasyon kaydı yok.</td></tr>`;
+        logsBody.innerHTML = `<tr><td colspan="3" style="text-align:center; padding:14px;">Tarama kaydı bulunmamaktadır.</td></tr>`;
       } else {
         logsBody.innerHTML = status.recentLogs.map(l => {
           const badgeCls = l.level === 'SUCCESS' ? 'badge-verified' : (l.level === 'ERROR' ? 'badge-rose' : (l.level === 'WARN' ? 'badge-amber' : 'badge-blue'));

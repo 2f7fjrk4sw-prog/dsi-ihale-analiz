@@ -39,7 +39,7 @@ namespace DSIIhaleZekasi
 
             if (syncTest)
             {
-                string syncResult = _syncService.RunSyncCycleAsync("CLI Doğrulama Taraması").GetAwaiter().GetResult();
+                string syncResult = _syncService.RunSyncCycleAsync("deneme taraması").GetAwaiter().GetResult();
                 Console.WriteLine(syncResult);
                 return;
             }
@@ -56,8 +56,8 @@ namespace DSIIhaleZekasi
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    $"Yerel uygulama sunucusu başlatılamadı:\n{ex.Message}",
-                    "DSİ İhale Zekası — Başlatma Hatası",
+                    $"Program başlatılamadı:\n{ex.Message}",
+                    "DSİ İhale Zekası",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
                 );
@@ -226,7 +226,7 @@ namespace DSIIhaleZekasi
                     string json;
                     try
                     {
-                        json = await _syncService.RunSyncCycleAsync("Kullanıcı Manuel Resmi Kaynak Taraması");
+                        json = await _syncService.RunSyncCycleAsync("kullanıcı isteğiyle");
                     }
                     catch (Exception syncEx)
                     {
@@ -647,41 +647,41 @@ namespace DSIIhaleZekasi
             Controls.Clear();
             WindowState = FormWindowState.Normal;
             Size = new Size(640, 310);
-            BackColor = Color.FromArgb(15, 23, 42);
-            ForeColor = Color.White;
+            BackColor = Color.White;
+            ForeColor = Color.FromArgb(15, 41, 66);
 
             bool hasChrome = _chromePath != null;
 
             var lblTitle = new Label
             {
                 Text = hasChrome
-                    ? "DSİ İhale Zekası — İnternet Sağlayıcısı: Google Chrome"
-                    : "DSİ İhale Zekası Çalışıyor",
+                    ? "DSİ İhale Zekası çalışıyor"
+                    : "DSİ İhale Zekası çalışıyor",
                 Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(56, 189, 248),
+                ForeColor = Color.FromArgb(15, 41, 66),
                 AutoSize = true,
                 Location = new Point(24, 22)
             };
 
             var lblInfo = new Label
             {
-                Text = $"Yerel Sunucu: {_url}\n" +
-                       $"Tarayıcı Motoru: {(hasChrome ? _chromePath : "Sistem Varsayılan Tarayıcısı")}\n" +
+                Text = $"Program adresi: {_url}\n" +
+                       $"Tarayıcı: {(hasChrome ? "Google Chrome" : "Varsayılan tarayıcı")}\n" +
                        $"Veritabanı: {_dbPath}\n\n" +
-                       "Tüm firma web siteleri ve EKAP/KİK/DSİ bağlantıları Google Chrome üzerinden açılır.\n" +
-                       "Sunucunun açık kalması için bu pencereyi açık veya simge durumunda tutunuz.",
+                       "EKAP, KİK, DSİ ve firma sayfaları tarayıcıda açılır.\n" +
+                       "Program çalıştığı sürece bu pencereyi kapatmayınız; simge durumuna küçültebilirsiniz.",
                 Font = new Font("Segoe UI", 9.5f),
-                ForeColor = Color.FromArgb(203, 213, 225),
+                ForeColor = Color.FromArgb(51, 65, 85),
                 Size = new Size(585, 118),
                 Location = new Point(24, 62)
             };
 
             var btnChromeApp = new Button
             {
-                Text = "Google Chrome Uygulama Penceresi",
+                Text = "Programı Aç",
                 Size = new Size(245, 38),
                 Location = new Point(24, 196),
-                BackColor = Color.FromArgb(14, 165, 233),
+                BackColor = Color.FromArgb(29, 78, 216),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
@@ -690,10 +690,10 @@ namespace DSIIhaleZekasi
 
             var btnChromeTab = new Button
             {
-                Text = "Chrome Sekmesinde Aç",
+                Text = "Tarayıcı Sekmesinde Aç",
                 Size = new Size(175, 38),
                 Location = new Point(280, 196),
-                BackColor = Color.FromArgb(16, 185, 129),
+                BackColor = Color.FromArgb(51, 65, 85),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
@@ -702,7 +702,7 @@ namespace DSIIhaleZekasi
 
             var btnEmbedded = new Button
             {
-                Text = "Uygulama İçi Pencere",
+                Text = "Bu Pencerede Aç",
                 Size = new Size(145, 38),
                 Location = new Point(466, 196),
                 BackColor = Color.FromArgb(51, 65, 85),

@@ -28,7 +28,7 @@ namespace DSIIhaleZekasi
         private static readonly CultureInfo TrCulture = new("tr-TR");
         public static readonly SemaphoreSlim DbFileLock = new(1, 1);
         // kik-engine.js içindeki DATABASE_VERSION ile aynı olmalıdır.
-        internal const string DatabaseVersion = "2.12.0";
+        internal const string DatabaseVersion = "2.13.0";
 
         private readonly string _dbFilePath;
         private readonly string _syncStateFilePath;
@@ -140,7 +140,7 @@ namespace DSIIhaleZekasi
 
             _periodicTimer = new System.Threading.Timer(async _ =>
             {
-                await RunSyncCycleAsync("Periyodik Otomatik Tarama");
+                await RunSyncCycleAsync("otomatik tarama");
                 if (_autoSyncEnabled)
                 {
                     _nextSyncTime = DateTime.Now.AddMinutes(_intervalMinutes);
@@ -260,10 +260,10 @@ namespace DSIIhaleZekasi
             ScheduleTimer(initialDelaySeconds: _autoSyncEnabled ? _intervalMinutes * 60 : 0);
             SavePersistedSyncState();
 
-            AddLog("Sistem Zamanlayıcı", "INFO",
+            AddLog("Tarama ayarı", "INFO",
                 _autoSyncEnabled
-                    ? $"Periyodik resmi veri tarama zamanlayıcısı güncellendi: Her {_intervalMinutes} dakikada bir otomatik kontrol aktif."
-                    : "Periyodik otomatik tarama kullanıcı tarafından duraklatıldı.");
+                    ? $"Otomatik tarama açıldı: {_intervalMinutes} dakikada bir yapılacak."
+                    : "Otomatik tarama kapatıldı.");
 
             return "{\"status\":\"updated\"}";
         }
@@ -271,7 +271,7 @@ namespace DSIIhaleZekasi
         public async Task<string> FetchAndImportSingleOfficialUrlAsync(string targetUrl)
         {
             if (string.IsNullOrWhiteSpace(targetUrl))
-                return "{\"ok\":false,\"error\":\"Geçerli bir resmi URL giriniz.\"}";
+                return "{\"ok\":false,\"error\":\"Geçerli bir bağlantı giriniz.\"}";
 
             targetUrl = targetUrl.Trim();
             if (!targetUrl.StartsWith("https://ekap.kik.gov.tr", StringComparison.OrdinalIgnoreCase) &&
@@ -281,14 +281,14 @@ namespace DSIIhaleZekasi
                 !targetUrl.StartsWith("https://dsi.gov.tr", StringComparison.OrdinalIgnoreCase) &&
                 !targetUrl.StartsWith("https://www.dsi.gov.tr", StringComparison.OrdinalIgnoreCase))
             {
-                return "{\"ok\":false,\"error\":\"Sadece resmi kamu uzantılı (.kik.gov.tr ve .dsi.gov.tr) bağlantılar kabul edilmektedir.\"}";
+                return "{\"ok\":false,\"error\":\"Yalnızca kik.gov.tr ve dsi.gov.tr bağlantıları kabul edilir.\"}";
             }
 
             lock (_monitoredEkapUrls)
             {
                 _monitoredEkapUrls.Add(targetUrl);
             }
-            var report = await RunSyncCycleAsync("Tekil Resmi Bağlantı İçe Aktarımı: " + targetUrl, prioritizedUrl: targetUrl);
+            var report = await RunSyncCycleAsync("bağlantıdan kayıt ekleme: " + targetUrl, prioritizedUrl: targetUrl);
             return report;
         }
 
@@ -301,7 +301,7 @@ namespace DSIIhaleZekasi
 
             _isRunning = true;
             _lastSyncTrigger = triggerReason;
-            _lastSyncStatus = "Resmi kaynaklar taranıyor...";
+            _lastSyncStatus = "Kaynaklar taranıyor";
 
             int cycleNewTenders = 0;
             int cycleNewCompetitors = 0;
@@ -309,7 +309,7 @@ namespace DSIIhaleZekasi
 
             try
             {
-                AddLog("Senkronizasyon Motoru", "INFO", $"Resmi kaynak taraması başlatıldı ({triggerReason}).");
+                AddLog("Kaynak taraması", "INFO", $"Tarama başlatıldı ({triggerReason}).");
 
                 var currentHealth = new List<SourceHealthItem>();
 
@@ -320,7 +320,7 @@ namespace DSIIhaleZekasi
                 }
                 catch (Exception exRss)
                 {
-                    AddLog("Kamu İndeks Keşfi", "WARN", $"RSS/İndeks keşfinde kısmi uyarı: {exRss.Message}");
+                    AddLog("Haber taraması", "WARN", $"Haber kaynaklarının bir bölümü okunamadı: {exRss.Message}");
                 }
 
                 // 2. AŞAMA: DSİ Genel Müdürlüğü ve 26 Bölge Müdürlüğünün Kendi Resmi Web Sitelerini Tara
@@ -330,7 +330,7 @@ namespace DSIIhaleZekasi
                 }
                 catch (Exception exDsi)
                 {
-                    AddLog("DSİ Bölge Siteleri", "WARN", $"DSİ bölge taramasında kısmi uyarı: {exDsi.Message}");
+                    AddLog("DSİ sayfaları", "WARN", $"DSİ sayfalarının bir bölümü okunamadı: {exDsi.Message}");
                 }
 
                 // 3. AŞAMA: EKAP KurulKararGoster.aspx ve BirBakistaIhale.aspx Sayfalarını Eşzamanlı İndir ve Ayrıştır
@@ -385,7 +385,7 @@ namespace DSIIhaleZekasi
                         }
                         catch (Exception ex)
                         {
-                            AddLog("EKAP Bağlantı", "WARN", $"Resmi sayfa okunurken zaman aşımı/uyarı: {ex.Message}");
+                            AddLog("EKAP", "WARN", $"Sayfa okunamadı: {ex.Message}");
                         }
                         finally
                         {
@@ -402,14 +402,14 @@ namespace DSIIhaleZekasi
                 }
                 catch (Exception exSearch)
                 {
-                    AddLog("DSİ Web+İnternet Arama", "WARN", $"DSİ proje internet aramasında uyarı: {exSearch.Message}");
+                    AddLog("İnternet araması", "WARN", $"İnternet araması tamamlanamadı: {exSearch.Message}");
                 }
 
                 currentHealth.Insert(0, new SourceHealthItem
                 {
-                    SourceName = "EKAP Resmi Kurul Kararları & Bir Bakışta İhale (ekap.kik.gov.tr)",
+                    SourceName = "EKAP: KİK kararları ve ihale sonuçları",
                     EndpointUrl = "https://ekap.kik.gov.tr/EKAP/Vatandas/KurulKararGoster.aspx",
-                    Status = ekapSuccessCount > 0 ? "AKTİF (HTTPS 200 OK)" : "ERİŞİM UYARISI",
+                    Status = ekapSuccessCount > 0 ? "Erişildi" : "Erişilemedi",
                     HttpCode = ekapSuccessCount > 0 ? 200 : 503,
                     LastChecked = DateTime.Now.ToString("HH:mm:ss"),
                     ItemsFound = parsedRecords.Count
@@ -443,7 +443,7 @@ namespace DSIIhaleZekasi
                     ? $"Tamamlandı ({cycleNewTenders} yeni ihale, {cycleNewCompetitors} yeni firma eklendi)"
                     : $"Yeni kayıt yok ({parsedRecords.Count} ihale sayfası okundu)";
 
-                AddLog("Senkronizasyon Motoru", "SUCCESS",
+                AddLog("Kaynak taraması", "SUCCESS",
                     $"Tarama tamamlandı: {parsedRecords.Count} ihale sayfası okundu, {cycleNewTenders} yeni ihale ve {cycleNewCompetitors} yeni firma eklendi, {cycleUpdatedTenders} kayıtta boş alan dolduruldu.");
 
                 SavePersistedSyncState();
@@ -451,7 +451,7 @@ namespace DSIIhaleZekasi
             catch (Exception ex)
             {
                 _lastSyncStatus = "Hata: " + ex.Message;
-                AddLog("Senkronizasyon Motoru", "ERROR", "Senkronizasyon sırasında hata oluştu: " + ex.Message);
+                AddLog("Kaynak taraması", "ERROR", "Tarama sırasında hata oluştu: " + ex.Message);
             }
             finally
             {
@@ -749,7 +749,7 @@ namespace DSIIhaleZekasi
 
                         if (TryRegisterEkapLink(link))
                         {
-                            AddLog("Resmi İndeks Keşfi", "INFO", $"Yeni EKAP resmi karar/ihale bağlantısı keşfedildi: {link}");
+                            AddLog("Haber taraması", "INFO", $"Yeni EKAP bağlantısı bulundu: {link}");
                         }
 
                         // Açıklama içindeki EKAP bağlantılarını da havuza al
@@ -771,8 +771,8 @@ namespace DSIIhaleZekasi
                             {
                                 Date = FormatRssDate(pubDate),
                                 Source = link.Contains("kik.gov.tr", StringComparison.OrdinalIgnoreCase)
-                                    ? "KİK / EKAP Resmi Kayıt"
-                                    : (link.Contains("taahhuthaber", StringComparison.OrdinalIgnoreCase) ? "TaahhütHaber İhale İndeksi" : "Kamu İhale / DSİ Haber Radarı"),
+                                    ? "EKAP / KİK"
+                                    : (link.Contains("taahhuthaber", StringComparison.OrdinalIgnoreCase) ? "Taahhüt Haber" : "İhale haberleri"),
                                 RegionId = mappedRegion,
                                 Title = title,
                                 Url = link,
@@ -789,9 +789,9 @@ namespace DSIIhaleZekasi
 
             healthList.Add(new SourceHealthItem
             {
-                SourceName = "Kamu İhale & DSİ Yeni İhale Keşif İndeksi (RSS/Atom)",
-                EndpointUrl = "https://ekap.kik.gov.tr / TaahhütHaber / Kamu İndeks",
-                Status = rssSuccess > 0 ? "AKTİF (HTTPS 200 OK)" : "BEKLEMEDE",
+                SourceName = "İhale haberleri",
+                EndpointUrl = "Taahhüt Haber ve haber aramaları",
+                Status = rssSuccess > 0 ? "Erişildi" : "Erişilemedi",
                 HttpCode = rssSuccess > 0 ? 200 : 408,
                 LastChecked = DateTime.Now.ToString("HH:mm:ss"),
                 ItemsFound = totalRssItems
@@ -901,8 +901,8 @@ namespace DSIIhaleZekasi
                                     Title = rawText,
                                     Url = fullUrl,
                                     Category = href.Contains("/Ihale/", StringComparison.OrdinalIgnoreCase)
-                                        ? "DSİ BÖLGE İHALE"
-                                        : (href.Contains("/Duyuru/", StringComparison.OrdinalIgnoreCase) ? "DSİ RESMİ DUYURU" : "DSİ BÖLGE HABER")
+                                        ? "DSİ ihale sayfası"
+                                        : (href.Contains("/Duyuru/", StringComparison.OrdinalIgnoreCase) ? "DSİ duyurusu" : "DSİ haberi")
                                 });
 
                                 pageValidCount++;
@@ -922,8 +922,8 @@ namespace DSIIhaleZekasi
                     else if (saw404 || target.RegionId == "DSI-16")
                     {
                         Interlocked.Increment(ref archivedRegions);
-                        AddLog("DSİ Bölge Siteleri", "INFO",
-                            $"{target.RegionId} ({target.BaseUrl}) arşiv/kapalı bölge portalı (HTTP 404) olarak işaretlendi.");
+                        AddLog("DSİ sayfaları", "INFO",
+                            $"{target.RegionId} ({target.BaseUrl}) sayfası kapalı (HTTP 404).");
                     }
                 }
                 finally
@@ -936,14 +936,14 @@ namespace DSIIhaleZekasi
 
             string statusSummary = reachableRegions > 0
                 ? (archivedRegions > 0
-                    ? $"AKTİF ({reachableRegions}/27 Aktif, {archivedRegions} Arşiv/Kapalı)"
-                    : $"AKTİF ({reachableRegions}/27 Resmi Bölge Portalı)")
-                : "BEKLEMEDE";
+                    ? $"Erişildi ({reachableRegions}/27 site, {archivedRegions} site kapalı)"
+                    : $"Erişildi ({reachableRegions}/27 site)")
+                : "Erişilemedi";
 
             healthList.Add(new SourceHealthItem
             {
-                SourceName = "DSİ Genel Müdürlüğü ve 26 Bölge Müdürlüğü Resmi Web Siteleri (bolge01..26.dsi.gov.tr)",
-                EndpointUrl = "https://dsi.gov.tr & https://bolge01..26.dsi.gov.tr (/Ihale/IhaleListe, /Ihale/IhaleSonuc, /Ihale/Arsiv, /Duyuru/DuyuruListe)",
+                SourceName = "DSİ Genel Müdürlüğü ve bölge müdürlüklerinin siteleri",
+                EndpointUrl = "dsi.gov.tr, bolge01–bolge26.dsi.gov.tr",
                 Status = statusSummary,
                 HttpCode = reachableRegions > 0 ? 200 : 408,
                 LastChecked = DateTime.Now.ToString("HH:mm:ss"),
@@ -959,7 +959,7 @@ namespace DSIIhaleZekasi
             string candidate = (rawUrl ?? "").Trim();
             if (string.IsNullOrWhiteSpace(candidate))
             {
-                return new JsonObject { ["ok"] = false, ["error"] = "Web adresi boş olamaz." }.ToJsonString();
+                return new JsonObject { ["ok"] = false, ["error"] = "İnternet adresini yazınız." }.ToJsonString();
             }
 
             if (!candidate.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
@@ -971,7 +971,7 @@ namespace DSIIhaleZekasi
             if (!Uri.TryCreate(candidate, UriKind.Absolute, out Uri? baseUri) ||
                 (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
             {
-                return new JsonObject { ["ok"] = false, ["error"] = "Yalnızca geçerli http:// veya https:// adresleri sorgulanabilir." }.ToJsonString();
+                return new JsonObject { ["ok"] = false, ["error"] = "Adres http:// veya https:// ile başlamalıdır." }.ToJsonString();
             }
 
             // SSRF koruması: yerel ağ ve loopback adreslerini reddet
@@ -982,25 +982,25 @@ namespace DSIIhaleZekasi
             }
             if (IPAddress.TryParse(host, out var directIp) && IsPrivateOrLoopbackIp(directIp))
             {
-                return new JsonObject { ["ok"] = false, ["error"] = "Özel veya loopback IP adresleri sorgulanamaz." }.ToJsonString();
+                return new JsonObject { ["ok"] = false, ["error"] = "Yerel ağ adresleri sorgulanamaz." }.ToJsonString();
             }
             try
             {
                 var resolved = await Dns.GetHostAddressesAsync(host);
                 if (resolved.Any(IsPrivateOrLoopbackIp))
                 {
-                    return new JsonObject { ["ok"] = false, ["error"] = "Alan adı özel ağ IP adresine çözümlendiği için engellendi." }.ToJsonString();
+                    return new JsonObject { ["ok"] = false, ["error"] = "Bu adres yerel ağa yönlendirildiği için sorgulanamaz." }.ToJsonString();
                 }
             }
             catch (Exception dnsEx)
             {
-                return new JsonObject { ["ok"] = false, ["error"] = $"Alan adı çözümlenemedi ({host}): {dnsEx.Message}" }.ToJsonString();
+                return new JsonObject { ["ok"] = false, ["error"] = $"Site bulunamadı ({host}): {dnsEx.Message}" }.ToJsonString();
             }
 
             string homeHtml = await TryFetchRawPageAsync(baseUri.AbsoluteUri, 10);
             if (string.IsNullOrWhiteSpace(homeHtml))
             {
-                return new JsonObject { ["ok"] = false, ["error"] = $"{baseUri.Host} web sitesine bağlanılamadı veya sayfa boş döndü." }.ToJsonString();
+                return new JsonObject { ["ok"] = false, ["error"] = $"{baseUri.Host} sitesine bağlanılamadı veya sayfa boş." }.ToJsonString();
             }
 
             var combinedText = new StringBuilder();
@@ -1113,8 +1113,8 @@ namespace DSIIhaleZekasi
                 }
             }
 
-            AddLog("Web Sitesi Sorgulama", "SUCCESS",
-                $"Kurumsal web sitesi analiz edildi: {detectedCompanyName} ({baseUri.Host}) — {matchedKeywords.Count} DSİ/altyapı anahtar kelimesi, {projectMentions.Count} proje referansı bulundu.");
+            AddLog("Firma sitesi sorgusu", "SUCCESS",
+                $"Site okundu: {detectedCompanyName} ({baseUri.Host}). İlgili {matchedKeywords.Count} ifade ve {projectMentions.Count} proje adı bulundu.");
 
             return new JsonObject
             {
@@ -1311,7 +1311,7 @@ namespace DSIIhaleZekasi
                             // Doğrudan EKAP Kurul Kararı / Bir Bakışta İhale linki çıkarsa havuza al ve hemen ayrıştırmayı dene
                             if (TryRegisterEkapLink(itemLink))
                             {
-                                AddLog("DSİ Web + İnternet Keşfi", "INFO", $"Arama motorundan yeni EKAP bağlantısı bulundu: {itemLink}");
+                                AddLog("İnternet araması", "INFO", $"Yeni EKAP bağlantısı bulundu: {itemLink}");
                             }
 
                             if (IsDirectEkapDetailUrl(itemLink) && fetchedPageCache.Add(itemLink))
@@ -1418,7 +1418,7 @@ namespace DSIIhaleZekasi
                                         parsedRecords.Add(newRec);
                                         contractorMatches++;
                                         matchedTarget = true;
-                                        AddLog("DSİ Web + İnternet Keşfi", "SUCCESS",
+                                        AddLog("İnternet araması", "SUCCESS",
                                             $"İnternet aramasında ihale bulundu, teyit edilmedi: İKN {foundIkn} ({regionId}), sayfada adı geçen firma: {foundContractor}",
                                             foundIkn);
                                     }
@@ -1436,9 +1436,9 @@ namespace DSIIhaleZekasi
 
             healthList.Add(new SourceHealthItem
             {
-                SourceName = "DSİ Bölge Sayfaları + İnternet Yüklenici Arama Motoru",
-                EndpointUrl = "bolge*.dsi.gov.tr → EKAP / TaahhütHaber / Web İndeksi",
-                Status = queriedCount > 0 ? $"AKTİF ({queriedCount} Proje/Bölge Tarandı)" : "HAZIR (Bekleyen Yeni Duyuru Yok)",
+                SourceName = "İnternet araması",
+                EndpointUrl = "Bölge ihaleleri için arama sonuçları",
+                Status = queriedCount > 0 ? $"Tamamlandı ({queriedCount} arama)" : "Aranacak yeni duyuru yok",
                 HttpCode = 200,
                 LastChecked = DateTime.Now.ToString("HH:mm:ss"),
                 ItemsFound = contractorMatches
@@ -1614,7 +1614,7 @@ namespace DSIIhaleZekasi
                 string dbVersion = root["metadata"]?["version"]?.GetValue<string>() ?? "";
                 if (dbVersion != DatabaseVersion)
                 {
-                    AddLog("Veritabanı Güncelleme", "WARN",
+                    AddLog("Kayıt güncelleme", "WARN",
                         $"Veritabanı sürümü ({dbVersion}) henüz {DatabaseVersion} sürümüne taşınmadı; bu taramada kayıt eklenmedi.");
                     return (0, 0, 0);
                 }
@@ -1699,7 +1699,7 @@ namespace DSIIhaleZekasi
                     tendersArr.Insert(0, newTenderObj);
                     newTendersCount++;
 
-                    AddLog("Veritabanı Güncelleme", "SUCCESS",
+                    AddLog("Kayıt güncelleme", "SUCCESS",
                         isWebFind
                             ? $"İnternet aramasında bulunan ihale inceleme bekleyenlere eklendi (hesaplara girmez): İKN {rec.Ikn} — {rec.Title}"
                             : $"EKAP sayfasından yeni ihale eklendi: İKN {rec.Ikn} — {rec.Title} ({rec.RegionId}, yaklaşık maliyet: {(rec.ApproxCost > 0 ? rec.ApproxCost.ToString("N2", TrCulture) + " TL" : "bilinmiyor")})",
@@ -1803,7 +1803,7 @@ namespace DSIIhaleZekasi
             });
             newCompetitorsCount++;
 
-            AddLog("Yeni Rakip Kaydı", "SUCCESS",
+            AddLog("Firma kaydı", "SUCCESS",
                 $"EKAP sayfasında adı geçen firma eklendi: {shortName} ({newCompId}, İKN: {tender.Ikn})",
                 tender.Ikn);
 
@@ -2229,11 +2229,11 @@ namespace DSIIhaleZekasi
                 int sameRegionCount = _discoveredAnnouncements.Count(a => a.RegionId.Equals(item.RegionId, StringComparison.OrdinalIgnoreCase));
                 if (sameRegionCount >= 3)
                 {
-                    if (item.Category == "DSİ BÖLGE İHALE")
+                    if (item.Category == "DSİ ihale sayfası")
                     {
                         int nonTenderIdx = _discoveredAnnouncements.FindLastIndex(a =>
                             a.RegionId.Equals(item.RegionId, StringComparison.OrdinalIgnoreCase) &&
-                            a.Category != "DSİ BÖLGE İHALE");
+                            a.Category != "DSİ ihale sayfası");
                         if (nonTenderIdx < 0) return;
                         _discoveredAnnouncements.RemoveAt(nonTenderIdx);
                     }

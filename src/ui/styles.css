@@ -194,6 +194,7 @@ body {
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
+  font-family: inherit;
   font-size: 13.5px;
   font-weight: 600;
   text-align: left;
@@ -382,6 +383,29 @@ body {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 20px;
+}
+
+.panel-grid-2.panel-firma {
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+}
+
+/* Uzun tablolar kendi içinde kayar, başlık satırı görünür kalır. */
+.panel-grid-2:not(.panel-firma) .table-wrap {
+  max-height: 620px;
+  overflow: auto;
+}
+
+.panel-grid-2:not(.panel-firma) .table-wrap > table > thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* Dar pencerede yan yana iki tablo sığmaz; alt alta dizilir. */
+@media (max-width: 1650px) {
+  .panel-grid-2:not(.panel-firma) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .simulator-layout {
@@ -718,6 +742,9 @@ tr:has(details[open]) > td {
     overflow: visible;
     background: #fff;
     color: #000;
+  }
+  .panel-grid-2:not(.panel-firma) .table-wrap {
+    max-height: none;
   }
   .card, .strat-card {
     box-shadow: none;

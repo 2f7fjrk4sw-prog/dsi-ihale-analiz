@@ -287,42 +287,42 @@ const DSI_WORK_GROUPS = [
 const SIGNAL_TYPES = [
   {
     code: 'SITE_FINISHING',
-    label: 'Mevcut İşin Tamamlanması / Geçici Kabul Aşaması (Makine ve Ekipman Boşa Çıkıyor)',
+    label: 'Devam eden iş tamamlanıyor veya geçici kabul aşamasında',
     partDelta: +0.22,
     discountShift: +1.35,
     description: 'Firmanın devam eden işi tamamlanma aşamasına gelmiştir. Makine parkını ve teknik personeli atıl bırakmamak için yeni ihaleye katılma ve daha yüksek indirim (tenkisat) yapma eğilimi artar.'
   },
   {
     code: 'NEW_TENDER_WON',
-    label: 'Yeni İhale Sözleşmesi İmzalandı (İş ve Teminat Kapasitesi Doluluğu)',
+    label: 'Yeni sözleşme imzalandı',
     partDelta: -0.24,
     discountShift: -1.65,
     description: 'Firma yakın tarihte yeni bir yapım işi sözleşmesi imzalamıştır. İş hacmi ve teminat kapasitesi dolduğu için yeni ihalelerde indirim oranı düşer (daha yüksek fiyatlı teklif verir).'
   },
   {
     code: 'REGIONAL_MOBILIZATION',
-    label: 'İhale Bölgesinde / Şubesinde Kurulu Şantiye, Konkasör veya Beton Santrali Mevcut',
+    label: 'İhale bölgesinde kurulu şantiye veya tesis var',
     partDelta: +0.28,
     discountShift: +1.10,
     description: 'Firmanın ihale bölgesinde veya ilgili DSİ Şube Müdürlüğü sahasında kurulu şantiyesi bulunmaktadır. Şantiye kurulum ve nakliye maliyet avantajı nedeniyle %1,0 - %1,5 oranında daha düşük fiyat teklif edebilir.'
   },
   {
     code: 'CAPITAL_INCREASE',
-    label: 'Ticaret Sicil Kaydı: Sermaye Artışı veya Yeni Makine Yatırımı',
+    label: 'Sermaye artışı veya makine yatırımı',
     partDelta: +0.15,
     discountShift: +0.55,
     description: 'Firma mali yapısını ve ekipman kapasitesini büyütmüştür; orta ve büyük ölçekli DSİ ihalelerine katılım olasılığı artar.'
   },
   {
     code: 'JV_PARTNERSHIP',
-    label: 'İş Ortaklığı (Ortak Girişim) Hazırlığı',
+    label: 'İş ortaklığı hazırlığı',
     partDelta: +0.18,
     discountShift: +0.45,
     description: 'İş deneyim belgesi veya mali yeterlilik şartlarını sağlamak üzere başka bir yüklenici ile ortak girişim olarak ihaleye katılma durumu.'
   },
   {
     code: 'FINANCIAL_TIGHTNESS',
-    label: 'Mali Kısıt / Teminat Limiti Daralması Durumu',
+    label: 'Mali kısıt veya teminat limitinde daralma',
     partDelta: -0.20,
     discountShift: -1.25,
     description: 'Banka teminat limiti veya nakit akışı kısıtları nedeniyle firmanın yalnızca yüksek kâr marjlı (düşük indirimli) teklif verme eğilimi.'
@@ -345,6 +345,12 @@ const MIN_EFFECTIVE_LISTS = 30;
  * gerçek teklif listeleriyle karşılaştırarak bulundu (PROJECT.md 4.3).
  */
 const WIN_CALIBRATION = { a: -0.518, b: 0.782, c: -0.706, minBidCount: 3, maxBidCount: 57 };
+
+/**
+ * Sınır değerin altında kalma riski ayarı: ln(p/(1−p)) = a + b·z + c·z², z = ln(h/(1−h)); h hesaplanan risk.
+ * Aynı 665 ihaleden bulundu. Kareli terim, %5'in altındaki risklerin olduğundan küçük gösterilmesini önler.
+ */
+const RISK_CALIBRATION = { a: -0.477, b: 1.015, c: 0.0548, linearBelowPct: 0.5 };
 
 /** Firma durum bilgilerinin (şantiye, sözleşme vb.) hesaba katıldığı süre. */
 const SIGNAL_VALID_MONTHS = 12;
@@ -407,7 +413,7 @@ class KikBoundaryEngine {
     if (!ym || ym <= 0 || !Array.isArray(bids) || bids.length === 0) {
       return {
         valid: false,
-        error: 'Yaklaşık maliyet (YM > 0) ve en az 1 geçerli teklif gereklidir.'
+        error: 'Yaklaşık maliyeti ve en az bir teklif tutarını giriniz.'
       };
     }
 
@@ -623,16 +629,16 @@ class CompetitorPredictionEngine {
     let archetypeCode = 'INSUFFICIENT';
     if (withSd.length >= MIN_RECORDS_FOR_ESTIMATE) {
       if (relToSdMeanPct < 0) {
-        archetype = 'Sınır değerin altında teklif verme eğiliminde';
+        archetype = 'Sınır değerin altında';
         archetypeCode = 'AGGRESSIVE';
       } else if (relToSdMeanPct <= 2.8) {
-        archetype = 'Sınır değere yakın teklif veriyor';
+        archetype = 'Sınır değere yakın';
         archetypeCode = 'BOUNDARY_HUNTER';
       } else if (relToSdMeanPct > 15) {
-        archetype = 'Yüksek fiyat verme eğiliminde';
+        archetype = 'Düşük indirimli';
         archetypeCode = 'CONSERVATIVE';
       } else {
-        archetype = 'Ortalama indirim veriyor';
+        archetype = 'Orta düzey indirimli';
         archetypeCode = 'BALANCED';
       }
     }
@@ -864,7 +870,7 @@ class RegionalAnalysisEngine {
       ? `Kazanan teklifler yaklaşık maliyetin ortalama %${s.avgWinnerDiscountPct.toFixed(2)} altında (${s.winnerSampleCount} ihale).`
       : 'Kazanan teklif tutarı bilinen ihale yok.');
     parts.push(s.sdSampleCount > 0
-      ? `Sınır değeri bilinen ${s.sdSampleCount} ihalede sınır değer ortalama %${s.avgSdDiscountPct.toFixed(2)} indirimde oluşmuş.`
+      ? `Sınır değeri bilinen ${s.sdSampleCount} ihalede sınır değer ortalama %${s.avgSdDiscountPct.toFixed(2)} indirimde oluşmuştur.`
       : 'Sınır değeri bilinen ihale yok.');
     const names = activeCompetitors.filter(c => c.regionTenderCount > 0).slice(0, 6).map(c => c.shortName);
     if (names.length > 0) parts.push(`Kaydı olan firmalar: ${names.join(', ')}.`);
@@ -972,6 +978,18 @@ class MonteCarloTenderSimulator {
     return 100 / (1 + Math.exp(-(a + b * Math.log(p / (100 - p)) + c * (Math.log(n) - 2.5))));
   }
 
+  /** Hesaplanan sınır değerin altında kalma riskini (%) geçmiş ihalelerde gerçekleşen orana göre düzeltir. */
+  static calibrateBoundaryRisk(rawPct) {
+    if (!(rawPct > 0)) return 0;
+    if (rawPct >= 100) return 100;
+    const { a, b, c, linearBelowPct } = RISK_CALIBRATION;
+    const adjust = pct => {
+      const z = Math.log(pct / (100 - pct));
+      return 100 / (1 + Math.exp(-(a + b * z + c * z * z)));
+    };
+    return rawPct < linearBelowPct ? adjust(linearBelowPct) * rawPct / linearBelowPct : adjust(rawPct);
+  }
+
   /** Tekrarlanabilir rastgele sayı üreteci (mulberry32): aynı başlangıç sayısı aynı diziyi verir. */
   static createRandom(seed) {
     let state = seed | 0;
@@ -1028,7 +1046,7 @@ class MonteCarloTenderSimulator {
   static runSimulation(config) {
     const market = config.marketModel;
     const baseYM = Number(config.estimatedYM);
-    if (!market) return { valid: false, error: 'Simülasyon için tam teklif listesi bilinen en az 3 ihale gerekir.' };
+    if (!market) return { valid: false, error: 'Hesaplama için bütün teklifleri bilinen en az 3 ihale gerekir.' };
     if (!(baseYM > 0)) return { valid: false, error: 'Yaklaşık maliyet giriniz.' };
 
     const ymSpread = Number(config.ymUncertaintyPct ?? 3.0) / 100;
@@ -1094,21 +1112,24 @@ class MonteCarloTenderSimulator {
     }
 
     const n = sdSamples.length;
-    if (n === 0) return { valid: false, error: 'Bu girdilerle sınır değer hesaplanamadı.' };
+    if (n === 0) return { valid: false, error: 'Girilen bilgilerle sınır değer hesaplanamadı.' };
     sdSamples.sort((a, b) => a - b);
     const pct = (arr, p) => arr[Math.min(arr.length - 1, Math.max(0, Math.floor(p * arr.length)))];
     const disc = amount => ((baseYM - amount) / baseYM) * 100;
 
-    const strategyCurve = candidates.map(c => ({
-      discountPct: c.discountPct,
-      bidAmount: c.bidAmount,
-      rawWinProbPct: (c.winCount / n) * 100,
-      winProbPct: Math.min(
-        this.calibrateWinProbability((c.winCount / n) * 100, rivalCount + 1),
-        100 - (c.belowSdCount / n) * 100
-      ),
-      belowSdRiskPct: (c.belowSdCount / n) * 100
-    }));
+    const strategyCurve = candidates.map(c => {
+      const rawWinProbPct = (c.winCount / n) * 100;
+      const rawBelowSdRiskPct = (c.belowSdCount / n) * 100;
+      const belowSdRiskPct = this.calibrateBoundaryRisk(rawBelowSdRiskPct);
+      return {
+        discountPct: c.discountPct,
+        bidAmount: c.bidAmount,
+        rawWinProbPct,
+        winProbPct: Math.min(this.calibrateWinProbability(rawWinProbPct, rivalCount + 1), 100 - belowSdRiskPct),
+        rawBelowSdRiskPct,
+        belowSdRiskPct
+      };
+    });
 
     const region = this.findPeakRegion(strategyCurve.map(s => s.rawWinProbPct));
     const optimal = strategyCurve[region.center];
@@ -1269,45 +1290,45 @@ class EkapSmartParser {
 const OFFICIAL_SOURCE_TYPES = [
   {
     code: 'KIK_KURUL_KARARI',
-    label: 'Kamu İhale Kurulu (KİK) Resmi Uyuşmazlık Kararı (kik.gov.tr)',
+    label: 'Kamu İhale Kurulu (KİK) kararı',
     domain: 'https://www.kik.gov.tr',
-    placeholder: 'Örn: KİK Karar No: 2024/UY.II-553 (İKN: 2023/1241906)'
+    placeholder: 'Örnek: KİK Karar No: 2024/UY.II-553 (İKN: 2023/1241906)'
   },
   {
     code: 'EKAP_SONUC_ILANI',
-    label: 'EKAP Resmi İhale Sonuç İlanı / Tutanak Kaydı (ekap.kik.gov.tr)',
+    label: 'EKAP ihale sonuç ilanı veya tutanağı',
     domain: 'https://ekap.kik.gov.tr',
-    placeholder: 'Örn: EKAP Resmi Sonuç İlanı İKN: 2025/489470'
+    placeholder: 'Örnek: EKAP sonuç ilanı, İKN: 2025/489470'
   },
   {
     code: 'DSI_KOMISYON_TUTANAGI',
-    label: 'T.C. DSİ Genel / Bölge / Şube Müdürlüğü Resmi İhale Komisyon Tutanağı (dsi.gov.tr)',
+    label: 'DSİ ihale komisyonu tutanağı',
     domain: 'https://www.dsi.gov.tr',
-    placeholder: 'Örn: DSİ 11. Şube (Bursa) İhale Komisyonu Kararı İKN: 2024/1548525'
+    placeholder: 'Örnek: DSİ 11. Şube (Bursa) İhale Komisyonu Kararı İKN: 2024/1548525'
   },
   {
     code: 'DSI_WEB_SEARCH',
-    label: 'DSİ Bölge Sayfası + İnternet / EKAP Yüklenici Doğrulaması (bolgeXX.dsi.gov.tr)',
+    label: 'DSİ bölge müdürlüğü sayfası',
     domain: 'https://dsi.gov.tr',
-    placeholder: 'Örn: bolge25.dsi.gov.tr/Duyuru/Detay/19209 & İKN: 2024/138617'
+    placeholder: 'Örnek: bolge25.dsi.gov.tr/Duyuru/Detay/19209 & İKN: 2024/138617'
   },
   {
     code: 'TICARET_SICIL_GAZETESI',
-    label: 'Türkiye Ticaret Sicili Gazetesi Resmi İlanı (ticaretsicil.gov.tr)',
+    label: 'Türkiye Ticaret Sicili Gazetesi ilanı',
     domain: 'https://www.ticaretsicil.gov.tr',
-    placeholder: 'Örn: TTSG Resmi Sicil / MERSİS İlan No'
+    placeholder: 'Örnek: Ticaret Sicili Gazetesi tarih ve sayısı'
   },
   {
     code: 'RESMI_ILAN_PORTALI',
-    label: 'Basın İlan Kurumu Resmi İlan Portalı (ilan.gov.tr) / T.C. Resmi Gazete',
+    label: 'Resmî Gazete veya ilan.gov.tr',
     domain: 'https://www.ilan.gov.tr',
-    placeholder: 'Örn: BİK Resmi İhale İlan No / Resmi Gazete Tarih-Sayı'
+    placeholder: 'Örnek: Resmî Gazete tarih ve sayısı'
   },
   {
     code: 'IKINCIL_KAYNAK',
     label: 'İkincil kaynak: ihale bülteni, haber sitesi, internet araması (resmî değil)',
     domain: '',
-    placeholder: 'Örn: Taahhüt Haber bülteni, 06.02.2025, sayfa 42'
+    placeholder: 'Örnek: Taahhüt Haber bülteni, 06.02.2025, sayfa 42'
   }
 ];
 
@@ -1319,7 +1340,7 @@ const OFFICIAL_SOURCE_TYPES = [
  */
 function createInitialVerifiedDatabase() {
   return {
-  "metadata": {"appName":"DSİ Yapım İhaleleri Teklif Analiz ve Sınır Değer Hesaplama Sistemi","version":"2.12.0","includeSecondarySources":true,"lastUpdated":"2026-12-31T00:00:00.000Z","lastOfficialSync":null},
+  "metadata": {"appName":"DSİ Yapım İhaleleri Teklif Analiz ve Sınır Değer Hesaplama Sistemi","version":"2.13.0","includeSecondarySources":true,"lastUpdated":"2026-12-31T00:00:00.000Z","lastOfficialSync":null},
   "competitors": [
     {"id":"COMP-01","name":"Mete Altyapı İnşaat Ticaret A.Ş. (& Güven Karaman İş Ortaklığı)","shortName":"Mete Altyapı İnşaat A.Ş.","hqCity":null,"workGroups":["A/III"],"primaryRegions":["DSI-01","DSI-20","DSI-12"],"officialSourceType":"KIK_KURUL_KARARI","verificationSource":"İhale kayıtları: 2024/1548525 (EKAP), 2023/1580956 (ikincil kaynak), 2023/1099327 (ikincil kaynak), 2023/716691 (ikincil kaynak)","signals":[],"primaryBranches":["DSI-01-11","DSI-20-201","DSI-01-12","DSI-12-122"],"website":"https://www.metealtyapi.com.tr","websiteOwner":"Mete Altyapı İnşaat Ticaret A.Ş.","partnerWebsites":[{"name":"Mete Altyapı İnşaat Ticaret A.Ş.","url":"https://www.metealtyapi.com.tr"}]},
     {"id":"COMP-02","name":"Ilgazlar İnşaat Tic. ve San. A.Ş. & SMH Grup Madencilik İnş. San. Tic. Ltd. Şti.","shortName":"Ilgazlar İnşaat & SMH Grup","hqCity":null,"workGroups":["A/III","A/I"],"primaryRegions":["DSI-20","DSI-11"],"officialSourceType":"IKINCIL_KAYNAK","verificationSource":"İhale kayıtları: 2023/1580956 (ikincil kaynak), 2023/1241906 (ikincil kaynak)","signals":[],"primaryBranches":["DSI-20-201","DSI-11-112"],"discoveredFromDsi":true,"dsiRegionId":"DSI-06","dsiSubeId":"DSI-06-62","dsiSubeName":"DSİ 62. Şube Müdürlüğü (Mersin)","dsiProjectTitle":"Mersin Sorgun Barajı Sulaması İkmali İnşaatı","dsiSourceUrl":"https://bolge06.dsi.gov.tr/Haber/Detay/18574","webSearchSource":"https://ekap.kik.gov.tr/EKAP/Ortak/IhaleArama/index.html","relatedIkn":"2024/256093","contractAmountTL":2633000000,"website":"","partnerWebsites":[]},
@@ -4503,7 +4524,7 @@ function createInitialVerifiedDatabase() {
 };
 }
 
-const DATABASE_VERSION = '2.12.0';
+const DATABASE_VERSION = '2.13.0';
 
 function firmNameKey(name) {
   return String(name || '').toLocaleUpperCase('tr-TR').replace(/[^\p{L}\d]+/gu, ' ').trim();

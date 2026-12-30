@@ -114,7 +114,7 @@ namespace DSIIhaleZekasiSetup
                 Type scType = shortcut.GetType();
                 scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { targetExe });
                 scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { workingDir });
-                scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "DSİ İhale Zekası — KİK Rakip Davranış ve Sınır Değer Öngörü Sistemi" });
+                scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "DSİ Yapım İhaleleri Teklif Analiz ve Sınır Değer Hesaplama Sistemi" });
                 scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
             }
             catch
@@ -135,37 +135,41 @@ namespace DSIIhaleZekasiSetup
 
         public SetupWizardForm(string defaultTarget)
         {
-            Text = "DSİ İhale Zekası v1.0 — Bilgisayar Kurulum Sihirbazı";
-            Size = new Size(580, 410);
+            SuspendLayout();
+            Text = "DSİ İhale Zekası Kurulumu";
+            // Ölçüler 96 DPI içindir; Windows ekran ölçeğine göre büyütülür.
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            ClientSize = new Size(564, 378);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
-            BackColor = Color.FromArgb(11, 17, 32);
-            ForeColor = Color.White;
+            BackColor = Color.White;
+            ForeColor = Color.FromArgb(15, 41, 66);
 
             var lblHeader = new Label
             {
-                Text = "DSİ İhale Zekası — Kurulum Sihirbazı",
+                Text = "DSİ İhale Zekası Kurulumu",
                 Font = new Font("Segoe UI", 15, FontStyle.Bold),
-                ForeColor = Color.FromArgb(56, 189, 248),
+                ForeColor = Color.FromArgb(15, 41, 66),
                 AutoSize = true,
                 Location = new Point(24, 22)
             };
 
             var lblSub = new Label
             {
-                Text = "KİK 4734 Tebliğ Md. 45.1.1 Sınır Değer & 10.000 Monte Carlo Rakip Öngörü Sistemi",
+                Text = "DSİ Yapım İhaleleri Teklif Analiz ve Sınır Değer Hesaplama Sistemi",
                 Font = new Font("Segoe UI", 9.5f),
-                ForeColor = Color.FromArgb(148, 163, 184),
+                ForeColor = Color.FromArgb(71, 85, 105),
                 AutoSize = true,
                 Location = new Point(24, 54)
             };
 
             var lblPathLabel = new Label
             {
-                Text = "Kurulum Klasörü:",
+                Text = "Kurulum klasörü:",
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.White,
+                ForeColor = Color.FromArgb(15, 41, 66),
                 AutoSize = true,
                 Location = new Point(24, 96)
             };
@@ -176,14 +180,14 @@ namespace DSIIhaleZekasiSetup
                 Font = new Font("Segoe UI", 9.5f),
                 Size = new Size(420, 28),
                 Location = new Point(24, 120),
-                BackColor = Color.FromArgb(30, 41, 59),
-                ForeColor = Color.White,
+                BackColor = Color.White,
+                ForeColor = Color.FromArgb(15, 23, 42),
                 BorderStyle = BorderStyle.FixedSingle
             };
 
             var btnBrowse = new Button
             {
-                Text = "Gözat...",
+                Text = "Gözat",
                 Size = new Size(88, 28),
                 Location = new Point(452, 119),
                 BackColor = Color.FromArgb(51, 65, 85),
@@ -201,7 +205,7 @@ namespace DSIIhaleZekasiSetup
 
             _chkDesktop = new CheckBox
             {
-                Text = "Masaüstüne kısayol oluştur (DSİ İhale Zekası)",
+                Text = "Masaüstüne kısayol ekle",
                 Checked = true,
                 AutoSize = true,
                 Font = new Font("Segoe UI", 9.5f),
@@ -210,7 +214,7 @@ namespace DSIIhaleZekasiSetup
 
             _chkStartMenu = new CheckBox
             {
-                Text = "Başlat Menüsüne kısayol ekle",
+                Text = "Başlat menüsüne kısayol ekle",
                 Checked = true,
                 AutoSize = true,
                 Font = new Font("Segoe UI", 9.5f),
@@ -219,30 +223,29 @@ namespace DSIIhaleZekasiSetup
 
             _chkLaunch = new CheckBox
             {
-                Text = "Kurulum tamamlandığında DSİ İhale Zekası programını hemen başlat",
+                Text = "Kurulum tamamlandığında programı başlat",
                 Checked = true,
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(52, 211, 153),
+                Font = new Font("Segoe UI", 9.5f),
                 Location = new Point(24, 228)
             };
 
             _lblStatus = new Label
             {
-                Text = "Kuruluma hazır. (%100 Doğrulanmış KİK Veritabanı pakete dahildir)",
+                Text = "Kuruluma hazır. Önceki sürümde kayıtlı verileriniz korunur.",
                 Font = new Font("Segoe UI", 9f),
-                ForeColor = Color.FromArgb(148, 163, 184),
+                ForeColor = Color.FromArgb(71, 85, 105),
                 Size = new Size(516, 36),
                 Location = new Point(24, 268)
             };
 
             _btnInstall = new Button
             {
-                Text = "🚀 Kurulumu Başlat ve Yükle",
+                Text = "Kur",
                 Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
                 Size = new Size(260, 42),
                 Location = new Point(24, 312),
-                BackColor = Color.FromArgb(16, 185, 129),
+                BackColor = Color.FromArgb(29, 78, 216),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat
             };
@@ -271,6 +274,8 @@ namespace DSIIhaleZekasiSetup
             Controls.Add(_lblStatus);
             Controls.Add(_btnInstall);
             Controls.Add(btnCancel);
+            ResumeLayout(false);
+            PerformLayout();
         }
 
         private void OnInstallClicked(object? sender, EventArgs e)
@@ -278,8 +283,8 @@ namespace DSIIhaleZekasiSetup
             try
             {
                 _btnInstall.Enabled = false;
-                _lblStatus.ForeColor = Color.FromArgb(56, 189, 248);
-                _lblStatus.Text = "Dosyalar çıkarılıyor ve kısayollar oluşturuluyor...";
+                _lblStatus.ForeColor = Color.FromArgb(29, 78, 216);
+                _lblStatus.Text = "Dosyalar kopyalanıyor";
                 Application.DoEvents();
 
                 string exePath = SetupProgram.PerformInstall(
@@ -289,11 +294,11 @@ namespace DSIIhaleZekasiSetup
                     _chkLaunch.Checked
                 );
 
-                _lblStatus.ForeColor = Color.FromArgb(52, 211, 153);
-                _lblStatus.Text = $"✓ Kurulum başarıyla tamamlandı: {exePath}";
+                _lblStatus.ForeColor = Color.FromArgb(21, 128, 61);
+                _lblStatus.Text = $"Kurulum tamamlandı: {exePath}";
 
                 MessageBox.Show(
-                    $"DSİ İhale Zekası bilgisayarınıza başarıyla kuruldu!\n\nKurulum Dizini:\n{_txtPath.Text}\n\nMasaüstünüzdeki 'DSİ İhale Zekası' kısayolundan istediğiniz zaman çalıştırabilirsiniz.",
+                    $"Kurulum tamamlanmıştır.\n\nKurulum klasörü:\n{_txtPath.Text}",
                     "Kurulum Tamamlandı",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
@@ -304,7 +309,7 @@ namespace DSIIhaleZekasiSetup
             catch (Exception ex)
             {
                 _btnInstall.Enabled = true;
-                _lblStatus.ForeColor = Color.FromArgb(244, 63, 94);
+                _lblStatus.ForeColor = Color.FromArgb(185, 28, 28);
                 _lblStatus.Text = "Hata: " + ex.Message;
                 MessageBox.Show("Kurulum sırasında hata oluştu:\n" + ex.Message, "Kurulum Hatası", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }

@@ -1,4 +1,4 @@
-# DSİ İhale Zekası (v2.12.0)
+# DSİ İhale Zekası (v2.13.0)
 
 DSİ yapım ihalelerine teklif hazırlayan firmalar için Windows masaüstü programı. Geçmiş ihaleleri ve teklifleri kaydeder, sınır değeri Kamu İhale Genel Tebliği 45.1.1'e göre hesaplar, yeni bir ihale için tahmini sınır değer aralığı ve teklif seçenekleri gösterir.
 
@@ -21,17 +21,17 @@ Sonuçlar tahmindir. Teklif vermeden önce idari şartname, EKAP kayıtları ve 
 - 186 ihalede bülten yalnız en düşük teklifleri yayımlamış (genellikle ilk 33). Bunlarda sınır değer ve toplam teklif sayısı kayıtlıdır, liste "62 tekliften 33 tanesi kayıtlı" biçiminde gösterilir ve sınır değer hesabı ile simülasyonda kullanılmaz. Bu ihalelerde yüksek teklif veren firmalar görünmediği için firma ortalamaları gerçekte olduğundan biraz yüksek indirim gösterebilir.
 - Bülten PDF'i herkese açık olmayan sayılar (2025–2026 arasında 30 sayı) kullanılmadı; o günlerin ihaleleri eksik olabilir.
 - Bir firma için tahmin yapılabilmesi için tutarı bilinen en az 3 teklif gerekir. Şu an 1.471 firma bu koşulu sağlıyor; diğerlerinde "Veri yetersiz" yazar.
-- Genel Özet ekranındaki kutuyla ikincil kaynaklı kayıtlar hesap dışında bırakılabilir.
+- Genel Bilgiler ekranındaki kutuyla ikincil kaynaklı kayıtlar hesap dışında bırakılabilir.
 
 ## Ekranlar
 
-1. **Genel Özet ve İhale Arşivi:** kayıtlı ihaleler, firmalar ve ortalama indirimler.
-2. **Yeni İhale Teklif Hesaplama:** yaklaşık maliyet, N katsayısı ve beklenen teklif sayısıyla 25.000 denemelik simülasyon.
-3. **Rakip Firma Kayıtları:** firmaların kayıtlı ihaleleri ve web sitesinden bilgi sorgulama.
-4. **Bölge ve Şube Bazlı Rakip Analizi:** 26 bölge, Genel Müdürlük ve bağlı şubeler.
-5. **İhale Tutanağı ve Veri Girişi:** kayıtlı ihalelerin teklif listeleri, elle giriş, EKAP metni yapıştırma, CSV aktarımı.
-6. **Otomatik Resmi Veri Tarama:** EKAP, DSİ bölge siteleri ve internet araması.
-7. **KİK Sınır Değer Hesap Cetveli:** hesabın bütün adımları.
+1. **Genel Bilgiler ve İhaleler:** kayıtlı ihaleler, firmalar ve ortalama indirimler.
+2. **Teklif Hesaplama:** yaklaşık maliyet, N katsayısı ve beklenen teklif sayısıyla 25.000 denemelik simülasyon.
+3. **Firma Kayıtları:** firmaların kayıtlı ihaleleri ve internet sitesinden bilgi sorgulama.
+4. **Bölge ve Şube Analizi:** 26 bölge, Genel Müdürlük ve bağlı şubeler.
+5. **İhale Kaydı Ekleme:** kayıtlı ihalelerin teklif listeleri, elle giriş, EKAP metni yapıştırma, CSV aktarımı.
+6. **Kaynak Taraması:** EKAP, DSİ bölge siteleri ve internet araması.
+7. **Sınır Değer Hesabı:** hesabın bütün adımları.
 
 ## Sınır değer hesabı
 

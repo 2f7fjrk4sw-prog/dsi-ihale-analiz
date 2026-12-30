@@ -101,7 +101,6 @@ Kazanma olasılığı ayarı (v2.11.0, `calibrateWinProbability`): hesaplanan ol
 - Tablodaki ayar her çeyrekte yalnız önceki ihalelerden yeniden kuruldu. Ortalama şişme 5,4 puandan 2,6 puana indi; kalan fark ölçüm hatası içinde (%95 aralık −0,9 ile +6,5). 7–12 teklifli ihalelerde tahmin hâlâ yüksek olabilir.
 - Ayar önerilen, temkinli ve riskli indirim oranlarını değiştirmez, yalnız gösterilen olasılığı düzeltir. "Katılacak firmalar" tablosundaki olasılıklar ayarlanmaz; orada kullanıcının kendi teklifi hesaba katılmaz.
 - Sözleşmesi ve tam listesi bilinen 356 ihalenin 284'ünü (%80) sınır değerin üstündeki en düşük teklif, 38'ini sınır değerin altında bir teklif, 34'ünü daha yüksek bir teklif kazandı. Bu yüzden "kazanma" burada en düşük geçerli teklif olmaktır.
-- Yüksek indirimde sınır değerin altında kalma riski olduğundan yüksek hesaplanıyor (riskli teklifte tahmin %25, gerçekleşen %15–17); temkinli teklifte %4 ve %4.
 - Yayılımı teklif sayısına bağlamak ve teklifleri bütün liste olarak çekmek de denendi; ikisi de şişmeyi azaltmadı.
 
 Önerilen indirimin sabitlenmesi (v2.12.0, `findPeakRegion`): kalabalık ihalelerde olasılık eğrisinin tepesi düzdür; tek bir en yüksek nokta her hesaplamada yer değiştiriyordu. Eğri hafifçe yumuşatılır, tepeyle bitişik olup olasılığı tepenin %80'inden yüksek olan bölge bulunur ve ağırlık merkezi önerilir. Deneme sayısı 25.000'dir ve rastgele dizi hep aynı sayıdan başlar; aynı girdiler aynı sonucu verir.
@@ -115,6 +114,17 @@ Kazanma olasılığı ayarı (v2.11.0, `calibrateWinProbability`): hesaplanan ol
 
 - 2025–2026'daki 356 ihalede (yaklaşık maliyet belirsizliği %2,5, ihale başına 8 sapma, iki sürümde aynı) önerilen teklif iki sürümde de ortalama %11,9 kazandı; fark −0,03 ± 0,58 puan. Ortalama indirim %22,1 ve %22,2.
 - Önerilen teklifin sınır değerin altında kalma riski %5 veya daha azsa temkinli teklif önerilenle aynıdır.
+
+Sınır değerin altında kalma riski ayarı (v2.13.0, `calibrateBoundaryRisk`): hesaplanan risk h, z = ln(h/(1−h)) olmak üzere ln(p/(1−p)) = a + b·z + c·z² ile düzeltilir (a = −0,477, b = 1,015, c = 0,0548; %0,5'in altında doğrusal). Kareli terim olmadan %5'in altındaki riskler olduğundan küçük çıkıyordu. Temkinli teklifin %5 sınırı düzeltilmiş riske uygulanır. Katsayılar 665 ihaleden bulundu.
+
+| 2025–2026, 356 ihale | Ayarsız risk | Ayarlı risk | Gerçekleşen |
+|---|---|---|---|
+| Temkinli teklif | %3,9 | %4,2 | %4,5 |
+| Önerilen teklif | %9,6 | %8,3 | %7,5 |
+| Riskli teklif | %24,6 | %19,5 | %16,5 |
+
+- Tablodaki ayar her çeyrekte yalnız önceki ihalelerden yeniden kuruldu; tahmin hatasındaki (log kayıp) azalma rastlantıdan ayırt ediliyor (−0,0053, %95 aralık −0,0084 ile −0,0025).
+- **Bilinen sınır:** 2024'te durum tersti; riskler olduğundan düşük hesaplanıyordu (129 ihalede önerilen teklif için gerçekleşen %15, temkinli teklif için %7). Ayar 2025–2026'daki ilişkiye daha yakındır; piyasa yeniden değişirse katsayılar yenilenmelidir.
 
 ### 4.4. Bülten verisi (v2.8.0 ve v2.9.0)
 
@@ -191,6 +201,7 @@ Kayıtlı ihalelerde yalnızca boş alanlar doldurulur. Veritabanı sürümü es
 - [x] **v2.10.0 (31.12.2026):** Simülasyon yakın tarihli ihalelere ağırlık veriyor ve teklifleri gerçek dağılımdan çekiyor; sonuç geçmiş ihalelerle sınandı (4.3).
 - [x] **v2.11.0 (31.12.2026):** Kazanma olasılığı geçmiş ihalelerin sonuçlarına göre ayarlandı ve sınandı (4.3).
 - [x] **v2.12.0 (31.12.2026):** Önerilen indirim sabitlendi; aynı girdiler hep aynı sonucu veriyor (4.3).
+- [x] **v2.13.0 (31.12.2026):** Sınır değerin altında kalma riski geçmiş ihalelere göre ayarlandı (4.3). Arayüz, tarama günlüğü ve kurulum metinleri sade ve resmî bir dille yeniden yazıldı; tarihler gg.aa.yyyy, sayılar virgüllü; uzun tablolar kendi içinde kayıyor. Kurulum penceresi Windows ekran ölçeğine göre büyüyor (yüksek ölçekte satırlar üst üste biniyordu).
 
 ## 9. Derleme
 
