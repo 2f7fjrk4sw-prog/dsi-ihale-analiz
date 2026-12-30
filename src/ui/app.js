@@ -623,7 +623,7 @@ const App = {
       ymUncertaintyPct: target.ymUncertaintyPct,
       nCoeff: target.nCoeff,
       expectedBidCount: target.expectedBidCount,
-      iterations: 10000,
+      iterations: 25000,
       marketModel: BidMarketModel.fromTenders(tenders, target.workGroup, target.expectedBidCount),
       namedCompetitors: this.db.competitors
         .filter(c => this.forcedParticipation[c.id])
@@ -655,6 +655,9 @@ const App = {
       setText(`res${id}Win`, `%${this.formatNumber(rec.winProbPct, 1)}`);
       setText(`res${id}Risk`, `%${this.formatNumber(rec.belowSdRiskPct, 1)}`);
     }
+
+    const [rangeFrom, rangeTo] = result.optimalRangePct;
+    setText('resOptDesc', `Kazanma olasılığının en yüksek olduğu aralığın ortası. %${this.formatNumber(rangeFrom, 1)}–%${this.formatNumber(rangeTo, 1)} indirim arasında olasılık birbirine yakın.`);
 
     const b = result.boundaryStats;
     setText('resSdBadge', `N = ${this.formatNumber(result.nCoeff)} • ${result.rivalCount + 1} teklif`);
@@ -799,7 +802,7 @@ const App = {
 
       ctx.fillStyle = '#0f2942';
       ctx.font = 'bold 12px Segoe UI, sans-serif';
-      const label = `En yüksek olasılık: ${this.formatDiscountText(opt.discountPct)} (%${this.formatNumber(opt.winProbPct, 1)})`;
+      const label = `Önerilen: ${this.formatDiscountText(opt.discountPct)} (%${this.formatNumber(opt.winProbPct, 1)})`;
       const textX = Math.min(width - 340, Math.max(padLeft + 8, ox - 120));
       ctx.fillText(label, textX, padTop + 15);
     }

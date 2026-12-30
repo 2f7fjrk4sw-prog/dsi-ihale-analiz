@@ -959,6 +959,9 @@ class BidMarketModel {
   }
 }
 
+// Kazanma olasılığı en yüksek değerin bu kadarından fazla olan indirimler "en yüksek bölge" sayılır.
+const PEAK_REGION_SHARE = 0.8;
+
 class MonteCarloTenderSimulator {
   /** Hesaplanan kazanma olasılığını (%) geçmiş ihalelerde gerçekleşen orana göre düzeltir. */
   static calibrateWinProbability(rawPct, bidCount) {
@@ -969,17 +972,58 @@ class MonteCarloTenderSimulator {
     return 100 / (1 + Math.exp(-(a + b * Math.log(p / (100 - p)) + c * (Math.log(n) - 2.5))));
   }
 
-  static randomNormal(mean = 0, std = 1) {
+  /** Tekrarlanabilir rastgele sayı üreteci (mulberry32): aynı başlangıç sayısı aynı diziyi verir. */
+  static createRandom(seed) {
+    let state = seed | 0;
+    return () => {
+      state = (state + 0x6D2B79F5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /**
+   * Kazanma olasılığının en yüksek olduğu bölge ve ortası. Kalabalık ihalelerde eğrinin tepesi düzdür;
+   * tek bir en yüksek nokta rastlantıyla yer değiştirir, bölgenin ağırlık merkezi değiştirmez.
+   * Dönen değerler eğrideki sıra numaralarıdır.
+   */
+  static findPeakRegion(values) {
+    const smooth = values.map((_, i) => {
+      let sum = 0, weight = 0;
+      for (let j = Math.max(0, i - 4); j <= Math.min(values.length - 1, i + 4); j++) {
+        const w = Math.exp(-0.5 * (j - i) ** 2);
+        sum += w * values[j];
+        weight += w;
+      }
+      return sum / weight;
+    });
+    const peak = smooth.reduce((best, v, i) => (v > smooth[best] ? i : best), 0);
+    const limit = PEAK_REGION_SHARE * smooth[peak];
+    if (!(limit > 0)) return { from: peak, center: peak, to: peak };
+    let from = peak, to = peak;
+    while (from > 0 && smooth[from - 1] >= limit) from--;
+    while (to < smooth.length - 1 && smooth[to + 1] >= limit) to++;
+    let sum = 0, weight = 0;
+    for (let i = from; i <= to; i++) {
+      sum += i * (smooth[i] - limit);
+      weight += smooth[i] - limit;
+    }
+    return { from, center: Math.round(sum / weight), to };
+  }
+
+  static randomNormal(mean = 0, std = 1, random = Math.random) {
     let u = 0, v = 0;
-    while (u === 0) u = Math.random();
-    while (v === 0) v = Math.random();
+    while (u === 0) u = random();
+    while (v === 0) v = random();
     const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
     return mean + z * std;
   }
 
   /**
    * config: estimatedYM, ymUncertaintyPct, nCoeff, expectedBidCount,
-   * iterations, marketModel, namedCompetitors (katılacağı işaretlenen firma profilleri)
+   * iterations, marketModel, namedCompetitors (katılacağı işaretlenen firma profilleri),
+   * seed (verilmezse hep aynı başlangıç kullanılır; aynı girdiler aynı sonucu verir)
    */
   static runSimulation(config) {
     const market = config.marketModel;
@@ -991,14 +1035,16 @@ class MonteCarloTenderSimulator {
     const nCoeff = Number(config.nCoeff || 1.00);
     const iterations = Math.min(25000, Math.max(1000, Number(config.iterations || 10000)));
     const named = config.namedCompetitors || [];
+    const random = this.createRandom(config.seed ?? 1);
+    const randomNormal = (mean, std) => this.randomNormal(mean, std, random);
     // Bizim teklifimiz de listeye girer; rakip sayısı toplamdan bir eksiktir.
     const rivalCount = Math.max(named.length, Math.max(2, Math.round(Number(config.expectedBidCount || 20))) - 1);
 
     // Tekliflerin ihale ortalamasından sapması gerçek listelerden çekilir.
     const deviations = market.bidDeviations || [];
     const randomDeviation = () => (deviations.length > 0
-      ? deviations[Math.floor(Math.random() * deviations.length)]
-      : this.randomNormal());
+      ? deviations[Math.floor(random() * deviations.length)]
+      : randomNormal(0, 1));
 
     const candidates = [];
     for (let d = 0; d <= 50.0001; d += 0.5) {
@@ -1010,15 +1056,15 @@ class MonteCarloTenderSimulator {
 
     for (let iter = 0; iter < iterations; iter++) {
       const actualYM = ymSpread > 0
-        ? baseYM * Math.max(1 - ymSpread * 1.5, Math.min(1 + ymSpread * 1.5, this.randomNormal(1.0, ymSpread / 1.645)))
+        ? baseYM * Math.max(1 - ymSpread * 1.5, Math.min(1 + ymSpread * 1.5, randomNormal(1.0, ymSpread / 1.645)))
         : baseYM;
-      const tenderMean = this.randomNormal(market.meanDiscountPct, market.betweenTenderStd);
+      const tenderMean = randomNormal(market.meanDiscountPct, market.betweenTenderStd);
 
       const rivals = [];
       for (let i = 0; i < rivalCount; i++) {
         const own = i < named.length && named[i].isSufficient ? named[i] : null;
         const d = own
-          ? this.randomNormal(own.expectedDiscountPct, own.expectedDiscountStd)
+          ? randomNormal(own.expectedDiscountPct, own.expectedDiscountStd)
           : tenderMean + market.withinTenderStd * randomDeviation();
         const amount = actualYM * (1 - Math.min(d, 90) / 100);
         rivals.push(amount);
@@ -1064,11 +1110,14 @@ class MonteCarloTenderSimulator {
       belowSdRiskPct: (c.belowSdCount / n) * 100
     }));
 
-    const optimal = strategyCurve.reduce((a, b) => (b.rawWinProbPct > a.rawWinProbPct ? b : a));
+    const region = this.findPeakRegion(strategyCurve.map(s => s.rawWinProbPct));
+    const optimal = strategyCurve[region.center];
     // Temkinli: sınır değerin altında kalma riski en fazla %5 olan en yüksek kazanma olasılığı.
     const lowRisk = strategyCurve.filter(s => s.belowSdRiskPct <= 5);
-    const safe = (lowRisk.length > 0 ? lowRisk : [strategyCurve[0]]).reduce((a, b) => (b.rawWinProbPct > a.rawWinProbPct ? b : a));
-    // Riskli: en iyi noktanın 2 puan üstü indirim.
+    const safe = optimal.belowSdRiskPct <= 5
+      ? optimal
+      : (lowRisk.length > 0 ? lowRisk : [strategyCurve[0]]).reduce((a, b) => (b.rawWinProbPct > a.rawWinProbPct ? b : a));
+    // Riskli: önerilen noktanın 2 puan üstü indirim.
     const aggressive = strategyCurve.find(s => s.discountPct >= optimal.discountPct + 2) || strategyCurve[strategyCurve.length - 1];
 
     const mean = sdSamples.reduce((a, b) => a + b, 0) / n;
@@ -1088,6 +1137,7 @@ class MonteCarloTenderSimulator {
         p85DiscountPct: disc(pct(sdSamples, 0.15))
       },
       recommendations: { safe, optimal, aggressive },
+      optimalRangePct: [strategyCurve[region.from].discountPct, strategyCurve[region.to].discountPct],
       strategyCurve,
       namedResults: named.map((p, i) => {
         const bids = namedStats[i].bids.sort((a, b) => a - b);
@@ -1269,7 +1319,7 @@ const OFFICIAL_SOURCE_TYPES = [
  */
 function createInitialVerifiedDatabase() {
   return {
-  "metadata": {"appName":"DSİ Yapım İhaleleri Teklif Analiz ve Sınır Değer Hesaplama Sistemi","version":"2.11.0","includeSecondarySources":true,"lastUpdated":"2026-12-31T00:00:00.000Z","lastOfficialSync":null},
+  "metadata": {"appName":"DSİ Yapım İhaleleri Teklif Analiz ve Sınır Değer Hesaplama Sistemi","version":"2.12.0","includeSecondarySources":true,"lastUpdated":"2026-12-31T00:00:00.000Z","lastOfficialSync":null},
   "competitors": [
     {"id":"COMP-01","name":"Mete Altyapı İnşaat Ticaret A.Ş. (& Güven Karaman İş Ortaklığı)","shortName":"Mete Altyapı İnşaat A.Ş.","hqCity":null,"workGroups":["A/III"],"primaryRegions":["DSI-01","DSI-20","DSI-12"],"officialSourceType":"KIK_KURUL_KARARI","verificationSource":"İhale kayıtları: 2024/1548525 (EKAP), 2023/1580956 (ikincil kaynak), 2023/1099327 (ikincil kaynak), 2023/716691 (ikincil kaynak)","signals":[],"primaryBranches":["DSI-01-11","DSI-20-201","DSI-01-12","DSI-12-122"],"website":"https://www.metealtyapi.com.tr","websiteOwner":"Mete Altyapı İnşaat Ticaret A.Ş.","partnerWebsites":[{"name":"Mete Altyapı İnşaat Ticaret A.Ş.","url":"https://www.metealtyapi.com.tr"}]},
     {"id":"COMP-02","name":"Ilgazlar İnşaat Tic. ve San. A.Ş. & SMH Grup Madencilik İnş. San. Tic. Ltd. Şti.","shortName":"Ilgazlar İnşaat & SMH Grup","hqCity":null,"workGroups":["A/III","A/I"],"primaryRegions":["DSI-20","DSI-11"],"officialSourceType":"IKINCIL_KAYNAK","verificationSource":"İhale kayıtları: 2023/1580956 (ikincil kaynak), 2023/1241906 (ikincil kaynak)","signals":[],"primaryBranches":["DSI-20-201","DSI-11-112"],"discoveredFromDsi":true,"dsiRegionId":"DSI-06","dsiSubeId":"DSI-06-62","dsiSubeName":"DSİ 62. Şube Müdürlüğü (Mersin)","dsiProjectTitle":"Mersin Sorgun Barajı Sulaması İkmali İnşaatı","dsiSourceUrl":"https://bolge06.dsi.gov.tr/Haber/Detay/18574","webSearchSource":"https://ekap.kik.gov.tr/EKAP/Ortak/IhaleArama/index.html","relatedIkn":"2024/256093","contractAmountTL":2633000000,"website":"","partnerWebsites":[]},
@@ -4453,7 +4503,7 @@ function createInitialVerifiedDatabase() {
 };
 }
 
-const DATABASE_VERSION = '2.11.0';
+const DATABASE_VERSION = '2.12.0';
 
 function firmNameKey(name) {
   return String(name || '').toLocaleUpperCase('tr-TR').replace(/[^\p{L}\d]+/gu, ' ').trim();

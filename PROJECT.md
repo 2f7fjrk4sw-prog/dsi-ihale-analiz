@@ -75,7 +75,7 @@ N idari şartnamede yazar. Bütün teklifleri bilinen 796 DSİ ihalesinin 794'ü
 1. Teklif dağılımı bütün teklifleri bilinen ihalelerden alınır (`BidMarketModel`): aynı iş grubunda en az 10 liste varsa yalnız o grup, yoksa bütün listeler. Ortalama indirim beklenen teklif sayısına göre düzeltilir (ortalama = a + b·ln(n)); listelerde 3–6 teklifte ortalama %6, 26 ve daha çok teklifte %25 indirim var. Yakın tarihli listeler daha çok sayılır: bir listenin ağırlığı 6 ayda yarıya iner. Etkin liste sayısı 30'un altına düşerse bu süre uzatılır; 30 veya daha az liste varsa ağırlık verilmez. Tarihi olmayan liste en eski liste kadar sayılır.
 2. Her denemede YM sapması, ihale düzeyi ve tek tek teklifler üretilir (tekliflerin ihale ortalamasından sapması gerçek listelerden çekilir; dağılım çan eğrisine uymuyor); sınır değer 4.1'deki formülle hesaplanır.
 3. Kullanıcının işaretlediği firmaların yeterli kaydı varsa kendi geçmişi, yoksa genel dağılım kullanılır.
-4. Sınır değerin altındaki teklifler elenmiş sayılır. Temkinli teklif: sınır değerin altında kalma riski en fazla %5. Önerilen: kazanma olasılığı en yüksek. Riskli: önerilenden 2 puan fazla indirim.
+4. Sınır değerin altındaki teklifler elenmiş sayılır. Temkinli teklif: sınır değerin altında kalma riski en fazla %5. Önerilen: kazanma olasılığının en yüksek olduğu indirim bölgesinin ortası. Riskli: önerilenden 2 puan fazla indirim.
 
 Geriye dönük sınama (v2.10.0): 2024–2026'da sınır değeri bilinen 679 ihalenin her biri yalnız kendinden önceki listelerle tahmin edildi. Hata, sınır değer indirimindeki ortalama mutlak farktır (puan); yön eksi ise tahmin düşüktür.
 
@@ -103,7 +103,18 @@ Kazanma olasılığı ayarı (v2.11.0, `calibrateWinProbability`): hesaplanan ol
 - Sözleşmesi ve tam listesi bilinen 356 ihalenin 284'ünü (%80) sınır değerin üstündeki en düşük teklif, 38'ini sınır değerin altında bir teklif, 34'ünü daha yüksek bir teklif kazandı. Bu yüzden "kazanma" burada en düşük geçerli teklif olmaktır.
 - Yüksek indirimde sınır değerin altında kalma riski olduğundan yüksek hesaplanıyor (riskli teklifte tahmin %25, gerçekleşen %15–17); temkinli teklifte %4 ve %4.
 - Yayılımı teklif sayısına bağlamak ve teklifleri bütün liste olarak çekmek de denendi; ikisi de şişmeyi azaltmadı.
-- **Bilinen eksik:** kalabalık ihalelerde olasılık eğrisinin tepesi düz olduğu için önerilen indirim aynı girdiyle her hesaplamada oynuyor (A/III, 12 tekrar: 12 teklifte %21–21,5; 20 teklifte %22,5–24,5; 30 teklifte %23–27,5). Temkinli teklif sabit kalıyor.
+
+Önerilen indirimin sabitlenmesi (v2.12.0, `findPeakRegion`): kalabalık ihalelerde olasılık eğrisinin tepesi düzdür; tek bir en yüksek nokta her hesaplamada yer değiştiriyordu. Eğri hafifçe yumuşatılır, tepeyle bitişik olup olasılığı tepenin %80'inden yüksek olan bölge bulunur ve ağırlık merkezi önerilir. Deneme sayısı 25.000'dir ve rastgele dizi hep aynı sayıdan başlar; aynı girdiler aynı sonucu verir.
+
+| A/III, 12 farklı rastgele dizi | v2.11.0 önerisi | v2.12.0 önerisi |
+|---|---|---|
+| 12 teklif | %20,5–22 | %21,5 |
+| 20 teklif | %22,5–24,5 | %23,5 |
+| 30 teklif | %24,5–28 | %25,5–26,5 |
+| 45 teklif | %27–33,5 | %29,5–30,5 |
+
+- 2025–2026'daki 356 ihalede (yaklaşık maliyet belirsizliği %2,5, ihale başına 8 sapma, iki sürümde aynı) önerilen teklif iki sürümde de ortalama %11,9 kazandı; fark −0,03 ± 0,58 puan. Ortalama indirim %22,1 ve %22,2.
+- Önerilen teklifin sınır değerin altında kalma riski %5 veya daha azsa temkinli teklif önerilenle aynıdır.
 
 ### 4.4. Bülten verisi (v2.8.0 ve v2.9.0)
 
@@ -179,7 +190,7 @@ Kayıtlı ihalelerde yalnızca boş alanlar doldurulur. Veritabanı sürümü es
 - [x] **v2.9.0 (31.12.2026):** 2025–2026 bültenlerinden 738 ihale eklendi (tam ve kısmi listeler, sözleşmeler); firma profilleri tek geçişte hesaplanıyor, CSV aktarımı hızlandırıldı.
 - [x] **v2.10.0 (31.12.2026):** Simülasyon yakın tarihli ihalelere ağırlık veriyor ve teklifleri gerçek dağılımdan çekiyor; sonuç geçmiş ihalelerle sınandı (4.3).
 - [x] **v2.11.0 (31.12.2026):** Kazanma olasılığı geçmiş ihalelerin sonuçlarına göre ayarlandı ve sınandı (4.3).
-- [ ] Önerilen indirimin her hesaplamada aynı çıkması (4.3, bilinen eksik).
+- [x] **v2.12.0 (31.12.2026):** Önerilen indirim sabitlendi; aynı girdiler hep aynı sonucu veriyor (4.3).
 
 ## 9. Derleme
 
